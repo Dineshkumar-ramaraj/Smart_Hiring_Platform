@@ -1,6 +1,14 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import PublicLayout from '../layouts/PublicLayout.jsx';
+import AppLayout from '../layouts/AppLayout.jsx';
+import ProtectedRoute from './ProtectedRoute.jsx';
+import PublicRoute from './PublicRoute.jsx';
 import LandingPage from '../pages/LandingPage.jsx';
+import LoginPage from '../pages/LoginPage.jsx';
+import RegisterPage from '../pages/RegisterPage.jsx';
+import DashboardPage from '../pages/DashboardPage.jsx';
+import ProfilePage from '../pages/ProfilePage.jsx';
+import SettingsPage from '../pages/SettingsPage.jsx';
 
 export default function AppRoutes() {
   return (
@@ -13,6 +21,41 @@ export default function AppRoutes() {
           </PublicLayout>
         }
       />
+
+      <Route
+        path="/login"
+        element={
+          <PublicRoute>
+            <PublicLayout>
+              <LoginPage />
+            </PublicLayout>
+          </PublicRoute>
+        }
+      />
+
+      <Route
+        path="/register"
+        element={
+          <PublicRoute>
+            <PublicLayout>
+              <RegisterPage />
+            </PublicLayout>
+          </PublicRoute>
+        }
+      />
+
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Route>
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

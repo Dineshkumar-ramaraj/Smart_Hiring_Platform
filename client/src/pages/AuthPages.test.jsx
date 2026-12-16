@@ -1,0 +1,87 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import App from '../App.jsx';
+import { authApi } from '../api/authApi.js';
+
+describe('Auth Forms & Protected Dashboard (Phase 2)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(authApi, 'getMe').mockRejectedValue(new Error('Unauthenticated'));
+  });
+
+  it('validates login inputs before calling API and navigates on success', async () => {
+    window.history.pushState({}, '', '/login');
+    const loginSpy = vi.spyOn(authApi, 'login').mockResolvedValue({
+      success: true,
+      data: {
+        user: {
+          id: 'u1',
+          name: 'Ada Lovelace',
+          email: 'ada@example.com',
+          profile: { experienceLevel: 'ADVANCED' },
+          subscription: { plan: 'FREE', aiCreditsRemaining: 50 },
+        },
+      },
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Email address')).toBeInTheDocument();
+    });
+
+    // Submit empty form -> client-side Zod error
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+    await waitFor(() => {
+      expect(screen.getByText('Please enter a valid email address')).toBeInTheDocument();
+    });
+    expect(loginSpy).not.toHaveBeenCalled();
+
+    // Fill valid credentials
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'Password123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    await waitFor(() => {
+      expect(loginSpy).toHaveBeenCalledWith({
+        email: 'ada@example.com',
+        password: 'Password123',
+      });
+      expect(screen.getByText(/Welcome, Ada Lovelace/i)).toBeInTheDocument();
+    });
+  });
+
+  it('validates register confirmPassword mismatch', async () => {
+    window.history.pushState({}, '', '/register');
+    const registerSpy = vi.spyOn(authApi, 'register');
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Full name')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('Full name'), {
+      target: { value: 'Ada Lovelace' },
+    });
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'Password123' },
+    });
+    fireEvent.change(screen.getByLabelText('Confirm password'), {
+      target: { value: 'Mismatch123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Passwords do not match')).toBeInTheDocument();
+    });
+    expect(registerSpy).not.toHaveBeenCalled();
+  });
+});
