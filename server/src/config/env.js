@@ -1,7 +1,12 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-dotenv.config();
+const configDirectory = path.dirname(fileURLToPath(import.meta.url));
+const developmentEnvPath = path.resolve(configDirectory, '../../.env.development');
+
+dotenv.config({ path: developmentEnvPath });
 
 const isTest = process.env.NODE_ENV === 'test';
 

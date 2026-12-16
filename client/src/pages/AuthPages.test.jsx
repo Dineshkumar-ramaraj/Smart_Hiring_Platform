@@ -2,11 +2,32 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '../App.jsx';
 import { authApi } from '../api/authApi.js';
+import { analyticsApi } from '../api/analyticsApi.js';
 
 describe('Auth Forms & Protected Dashboard (Phase 2)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(authApi, 'getMe').mockRejectedValue(new Error('Unauthenticated'));
+    vi.spyOn(analyticsApi, 'getOverview').mockResolvedValue({
+      success: true,
+      data: {
+        summary: {
+          totalInterviews: 0,
+          completedInterviews: 0,
+          averageScore: 0,
+          codingAccuracy: 0,
+          codingTotalSubmissions: 0,
+          codingAcceptedSubmissions: 0,
+          resumeStatus: null,
+        },
+        recentInterviews: [],
+        scoreTrend: [],
+        skillPerformance: [],
+        strongAreas: [],
+        weakAreas: [],
+        learningRecommendations: [],
+      },
+    });
   });
 
   it('validates login inputs before calling API and navigates on success', async () => {
@@ -51,7 +72,7 @@ describe('Auth Forms & Protected Dashboard (Phase 2)', () => {
         email: 'ada@example.com',
         password: 'Password123',
       });
-      expect(screen.getByText(/Welcome, Ada Lovelace/i)).toBeInTheDocument();
+      expect(screen.getByText(/Welcome back, Ada Lovelace/i)).toBeInTheDocument();
     });
   });
 

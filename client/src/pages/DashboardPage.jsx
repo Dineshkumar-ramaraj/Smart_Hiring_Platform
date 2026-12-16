@@ -1,9 +1,64 @@
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, CheckCircle2, Settings, User } from 'lucide-react';
+import {
+  Award,
+  BarChart2,
+  CheckCircle2,
+  Code2,
+  FileText,
+  Layers,
+  RefreshCw,
+} from 'lucide-react';
+import { analyticsApi } from '../api/analyticsApi.js';
 import { useAuth } from '../hooks/useAuth.js';
+import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
+import Button from '../components/common/Button.jsx';
+import StatCard from '../components/dashboard/StatCard.jsx';
+import PerformanceCharts from '../components/dashboard/PerformanceCharts.jsx';
+import RecentInterviewsTable from '../components/dashboard/RecentInterviewsTable.jsx';
+import SkillInsightsPanel from '../components/dashboard/SkillInsightsPanel.jsx';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const [overview, setOverview] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await analyticsApi.getOverview();
+      setOverview(res.data);
+    } catch (err) {
+      setError(err?.response?.data?.message || 'Unable to load dashboard analytics');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
+  if (loading) {
+    return <LoadingSpinner label="Loading your analytics..." />;
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
+        <p className="text-sm font-semibold text-rose-800">{error}</p>
+        <Button variant="secondary" className="mt-4" onClick={loadOverview}>
+          <RefreshCw className="h-4 w-4" />
+          <span>Retry</span>
+        </Button>
+      </div>
+    );
+  }
+
+  const summary = overview?.summary || {};
+  const resumeStatus = summary.resumeStatus;
 
   return (
     <div className="space-y-6">
@@ -11,58 +66,81 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              Authenticated Workspace
+              Candidate Overview
             </p>
             <h1 className="mt-1 text-2xl font-bold text-slate-900">
-              Welcome, {user?.name || 'Candidate'}
+              Welcome back, {user?.name || 'Candidate'}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Experience Level:{' '}
-              <span className="font-semibold text-slate-800">
-                {user?.profile?.experienceLevel || 'INTERMEDIATE'}
-              </span>{' '}
-              · AI Credits:{' '}
-              <span className="font-semibold text-indigo-600">
-                {user?.subscription?.aiCreditsRemaining ?? 0}
-              </span>
+              Track your interview readiness, coding accuracy, and skill progression.
             </p>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2 font-semibold text-slate-700">
+                <FileText className="h-4 w-4 text-indigo-600" />
+                <span>Resume Status:</span>
+                <span className="text-indigo-700">
+                  {resumeStatus ? `${resumeStatus.status} (${resumeStatus.fileName})` : 'Not uploaded'}
+                </span>
+              </div>
+            </div>
+
             <Link
-              to="/profile"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              to="/analytics"
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
             >
-              <User className="h-4 w-4" />
-              <span>Edit Profile</span>
-            </Link>
-            <Link
-              to="/settings"
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-            >
-              <Settings className="h-4 w-4" />
-              <span>Account Settings</span>
+              <BarChart2 className="h-4 w-4" />
+              <span>Detailed Analytics</span>
             </Link>
           </div>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-          <Award className="h-6 w-6" />
-        </div>
-        <h2 className="mt-4 text-lg font-semibold text-slate-900">
-          No interviews completed yet
-        </h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-          Live interview analytics, score trends, and skill diagnostics will appear here once
-          Phase 3 (Dashboard Analytics) and Phase 5 (AI Mock Interviews) are connected.
-        </p>
-        <div className="mt-5 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3.5 py-1.5 text-xs font-medium text-emerald-700">
-          <CheckCircle2 className="h-4 w-4" />
-          <span>Session authenticated via httpOnly JWT cookie</span>
-        </div>
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          title="Total Interviews"
+          value={summary.totalInterviews ?? 0}
+          subtitle="All created sessions"
+          icon={Layers}
+          accent="indigo"
+        />
+        <StatCard
+          title="Completed Interviews"
+          value={summary.completedInterviews ?? 0}
+          subtitle="Evaluated & finalized"
+          icon={CheckCircle2}
+          accent="emerald"
+        />
+        <StatCard
+          title="Average Score"
+          value={`${summary.averageScore ?? 0}%`}
+          subtitle="Across completed interviews"
+          icon={Award}
+          accent="violet"
+        />
+        <StatCard
+          title="Coding Accuracy"
+          value={`${summary.codingAccuracy ?? 0}%`}
+          subtitle={`${summary.codingAcceptedSubmissions ?? 0}/${summary.codingTotalSubmissions ?? 0} accepted`}
+          icon={Code2}
+          accent="amber"
+        />
       </section>
+
+      <PerformanceCharts
+        scoreTrend={overview?.scoreTrend || []}
+        skillPerformance={overview?.skillPerformance || []}
+      />
+
+      <RecentInterviewsTable interviews={overview?.recentInterviews || []} />
+
+      <SkillInsightsPanel
+        strongAreas={overview?.strongAreas || []}
+        weakAreas={overview?.weakAreas || []}
+        learningRecommendations={overview?.learningRecommendations || []}
+      />
     </div>
   );
 }
