@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { analyticsApi } from '../api/analyticsApi.js';
+import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import Button from '../components/common/Button.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
@@ -24,7 +25,7 @@ export default function AnalyticsPage() {
       setPerformance(perfRes.data);
       setSkills(skillsRes.data);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Unable to load analytics data');
+      setError(getFriendlyErrorMessage(err, 'Unable to load analytics data.'));
     } finally {
       setLoading(false);
     }

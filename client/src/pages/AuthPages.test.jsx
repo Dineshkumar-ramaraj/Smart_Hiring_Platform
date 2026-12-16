@@ -105,4 +105,39 @@ describe('Auth Forms & Protected Dashboard (Phase 2)', () => {
     });
     expect(registerSpy).not.toHaveBeenCalled();
   });
+
+  it('hides raw 5xx/Prisma errors on LoginPage and shows a friendly message', async () => {
+    window.history.pushState({}, '', '/login');
+    vi.spyOn(authApi, 'login').mockRejectedValue({
+      response: {
+        status: 500,
+        data: {
+          message:
+            'Invalid `prisma.user.findUnique()` invocation: The table `public.User` does not exist',
+        },
+      },
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Email address')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'Password123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(/Unable to sign in right now\. Please try again in a moment\./i).length
+      ).toBeGreaterThan(0);
+    });
+    expect(screen.queryByText(/prisma/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/public\.User/i)).not.toBeInTheDocument();
+  });
 });

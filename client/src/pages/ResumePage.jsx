@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, FileText, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { resumeApi } from '../api/resumeApi.js';
+import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 import Button from '../components/common/Button.jsx';
@@ -50,7 +51,7 @@ export default function ResumePage() {
       setSelectedResume(created);
       await loadResumes();
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to upload resume');
+      toast.error(getFriendlyErrorMessage(error, 'Failed to upload resume'));
     } finally {
       setUploading(false);
     }
@@ -83,7 +84,7 @@ export default function ResumePage() {
       setResumes((prev) => prev.map((r) => (r.id === id ? { ...r, ...analyzed } : r)));
       toast.success('AI resume analysis complete');
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'AI resume analysis failed');
+      toast.error(getFriendlyErrorMessage(error, 'AI resume analysis failed'));
     } finally {
       setAnalyzingId(null);
     }
@@ -108,7 +109,7 @@ export default function ResumePage() {
       }
       await loadResumes();
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to replace resume');
+      toast.error(getFriendlyErrorMessage(error, 'Failed to replace resume'));
     } finally {
       setReplaceTargetId(null);
     }
@@ -123,7 +124,7 @@ export default function ResumePage() {
       }
       setResumes((prev) => prev.filter((r) => r.id !== id));
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to delete resume');
+      toast.error(getFriendlyErrorMessage(error, 'Failed to delete resume'));
     }
   }
 

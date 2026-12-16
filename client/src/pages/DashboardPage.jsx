@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { analyticsApi } from '../api/analyticsApi.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import Button from '../components/common/Button.jsx';
 import StatCard from '../components/dashboard/StatCard.jsx';
@@ -31,7 +32,7 @@ export default function DashboardPage() {
       const res = await analyticsApi.getOverview();
       setOverview(res.data);
     } catch (err) {
-      setError(err?.response?.data?.message || 'Unable to load dashboard analytics');
+      setError(getFriendlyErrorMessage(err, 'Unable to load dashboard analytics.'));
     } finally {
       setLoading(false);
     }

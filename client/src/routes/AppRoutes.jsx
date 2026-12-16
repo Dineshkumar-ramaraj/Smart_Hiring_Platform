@@ -8,6 +8,9 @@ import LoginPage from '../pages/LoginPage.jsx';
 import RegisterPage from '../pages/RegisterPage.jsx';
 import DashboardPage from '../pages/DashboardPage.jsx';
 import ResumePage from '../pages/ResumePage.jsx';
+import InterviewsListPage from '../pages/InterviewsListPage.jsx';
+import CreateInterviewPage from '../pages/CreateInterviewPage.jsx';
+import LiveInterviewPage from '../pages/LiveInterviewPage.jsx';
 import AnalyticsPage from '../pages/AnalyticsPage.jsx';
 import ProfilePage from '../pages/ProfilePage.jsx';
 import SettingsPage from '../pages/SettingsPage.jsx';
@@ -54,11 +57,22 @@ export default function AppRoutes() {
         }
       >
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/interviews" element={<InterviewsListPage />} />
+        <Route path="/interviews/create" element={<CreateInterviewPage />} />
         <Route path="/resume" element={<ResumePage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
+
+      <Route
+        path="/interviews/:id"
+        element={
+          <ProtectedRoute>
+            <LiveInterviewPage />
+          </ProtectedRoute>
+        }
+      />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

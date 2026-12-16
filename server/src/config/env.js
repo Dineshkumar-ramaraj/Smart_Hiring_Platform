@@ -1,14 +1,19 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const configDirectory = path.dirname(fileURLToPath(import.meta.url));
-const developmentEnvPath = path.resolve(configDirectory, '../../.env.development');
+const currentEnv = process.env.NODE_ENV || 'development';
+const envFiles = [`.env.${currentEnv}.local`, `.env.${currentEnv}`, '.env.local', '.env'];
 
-dotenv.config({ path: developmentEnvPath });
+for (const file of envFiles) {
+  const fullPath = path.resolve(process.cwd(), file);
+  if (fs.existsSync(fullPath)) {
+    dotenv.config({ path: fullPath, quiet: true });
+  }
+}
 
-const isTest = process.env.NODE_ENV === 'test';
+const isTest = currentEnv === 'test';
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(5000),

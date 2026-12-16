@@ -7,6 +7,7 @@ import { Shield, Trash2 } from 'lucide-react';
 import { profileApi } from '../api/profileApi.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { changePasswordSchema } from '../schemas/profileSchemas.js';
+import { applyServerValidationErrors, getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import FormInput from '../components/common/FormInput.jsx';
 import Button from '../components/common/Button.jsx';
 
@@ -20,6 +21,7 @@ export default function SettingsPage() {
   const {
     register,
     handleSubmit,
+    setError,
     reset,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -53,7 +55,8 @@ export default function SettingsPage() {
       reset();
       loadSessions();
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to update password');
+      applyServerValidationErrors(error, setError);
+      toast.error(getFriendlyErrorMessage(error, 'Failed to update password'));
     }
   }
 
@@ -63,7 +66,7 @@ export default function SettingsPage() {
       toast.success('Session revoked');
       loadSessions();
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to revoke session');
+      toast.error(getFriendlyErrorMessage(error, 'Failed to revoke session'));
     }
   }
 
@@ -74,7 +77,7 @@ export default function SettingsPage() {
       toast.success('Account deleted');
       navigate('/register', { replace: true });
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to delete account');
+      toast.error(getFriendlyErrorMessage(error, 'Failed to delete account'));
     }
   }
 

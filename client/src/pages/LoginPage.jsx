@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import toast from 'react-hot-toast';
 import { loginSchema } from '../schemas/authSchemas.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { applyServerValidationErrors, getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import FormInput from '../components/common/FormInput.jsx';
 import Button from '../components/common/Button.jsx';
 
@@ -20,6 +21,7 @@ export default function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(loginSchema),
+    mode: 'onBlur',
     defaultValues: { email: '', password: '' },
   });
 
@@ -29,7 +31,11 @@ export default function LoginPage() {
       toast.success('Welcome back!');
       navigate(redirectTo, { replace: true });
     } catch (error) {
-      const message = error?.response?.data?.message || 'Unable to sign in';
+      applyServerValidationErrors(error, setError);
+      const message = getFriendlyErrorMessage(
+        error,
+        'Unable to sign in right now. Please try again in a moment.'
+      );
       setError('root', { message });
       toast.error(message);
     }

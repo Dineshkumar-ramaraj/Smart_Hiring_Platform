@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import toast from 'react-hot-toast';
 import { registerSchema } from '../schemas/authSchemas.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { applyServerValidationErrors, getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import FormInput from '../components/common/FormInput.jsx';
 import Button from '../components/common/Button.jsx';
 
@@ -18,6 +19,7 @@ export default function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(registerSchema),
+    mode: 'onBlur',
     defaultValues: {
       name: '',
       email: '',
@@ -32,7 +34,11 @@ export default function RegisterPage() {
       toast.success('Account created successfully!');
       navigate('/dashboard', { replace: true });
     } catch (error) {
-      const message = error?.response?.data?.message || 'Unable to register account';
+      applyServerValidationErrors(error, setError);
+      const message = getFriendlyErrorMessage(
+        error,
+        'Unable to create your account right now. Please try again in a moment.'
+      );
       setError('root', { message });
       toast.error(message);
     }

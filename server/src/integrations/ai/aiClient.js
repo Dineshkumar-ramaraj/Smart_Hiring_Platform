@@ -57,6 +57,41 @@ const resumeAnalysisResponseSchema = z.object({
   }),
 });
 
+const interviewQuestionResponseSchema = z.object({
+  question_data: z.object({
+    question: z.string().min(5),
+    category: z.string().min(1),
+    difficulty: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED']),
+    expected_concepts: z.array(z.string()).default([]),
+    question_type: z.string().default('TECHNICAL'),
+    is_follow_up: z.boolean().default(false),
+  }),
+  metadata: z.object({
+    provider: z.string(),
+    model: z.string(),
+    prompt_version: z.string(),
+  }),
+});
+
+const answerEvaluationResponseSchema = z.object({
+  evaluation: z.object({
+    overall_score: z.number().min(0).max(100),
+    dimension_scores: z.record(z.string(), z.number()).default({}),
+    strengths: z.array(z.string()).default([]),
+    weaknesses: z.array(z.string()).default([]),
+    missing_concepts: z.array(z.string()).default([]),
+    incorrect_statements: z.array(z.string()).default([]),
+    suggestions: z.array(z.string()).default([]),
+    improved_answer: z.string().min(1),
+    follow_up_suggestions: z.array(z.string()).default([]),
+  }),
+  metadata: z.object({
+    provider: z.string(),
+    model: z.string(),
+    prompt_version: z.string(),
+  }),
+});
+
 export async function checkAiServiceHealth() {
   try {
     const response = await aiHttpClient.get('/health', { timeout: 3000 });
@@ -89,6 +124,95 @@ export async function parseResumeWithAi({ extractedText, targetRole }) {
     }
     throw new AppError(
       error.response?.data?.detail || 'AI resume analysis service is unavailable',
+      502
+    );
+  }
+}
+
+export async function streamInterviewQuestionWithAi(payload, { signal, onToken } = {}) {
+  try {
+    const response = await aiHttpClient.post('/ai/interview/question/stream', payload, {
+      responseType: 'stream',
+      signal,
+    });
+
+    return await new Promise((resolve, reject) => {
+      let buffer = '';
+      let finalPayload = null;
+
+      response.data.on('data', (chunk) => {
+        buffer += chunk.toString('utf8');
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() || '';
+
+        for (const frame of frames) {
+          const lines = frame.split('\n');
+          let eventName = 'message';
+          let dataLine = '';
+          for (const line of lines) {
+            if (line.startsWith('event:')) eventName = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+          }
+
+          if (!dataLine) continue;
+          try {
+            const parsed = JSON.parse(dataLine);
+            if (eventName === 'token' && parsed.token && onToken) {
+              onToken(parsed.token);
+            } else if (eventName === 'complete') {
+              finalPayload = interviewQuestionResponseSchema.parse(parsed);
+            } else if (eventName === 'error') {
+              reject(new AppError(parsed.message || 'AI question stream failed', 502));
+            }
+          } catch (parseErr) {
+            reject(
+              parseErr instanceof AppError
+                ? parseErr
+                : new AppError('Malformed SSE frame from AI service', 502)
+            );
+          }
+        }
+      });
+
+      response.data.on('end', () => {
+        if (!finalPayload) {
+          return reject(new AppError('AI question stream ended unexpectedly', 502));
+        }
+        return resolve(finalPayload);
+      });
+
+      response.data.on('error', (err) => {
+        if (err.name === 'CanceledError' || signal?.aborted) {
+          return reject(new AppError('Request cancelled by client', 499));
+        }
+        return reject(new AppError('AI question stream interrupted', 502));
+      });
+    });
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (error.name === 'CanceledError' || signal?.aborted) {
+      throw new AppError('Request cancelled by client', 499);
+    }
+    if (error.code === 'ECONNABORTED') {
+      throw new AppError('AI service timed out while generating question', 504);
+    }
+    throw new AppError('AI interview question service is unavailable', 502);
+  }
+}
+
+export async function evaluateAnswerWithAi(payload) {
+  try {
+    const response = await aiHttpClient.post('/ai/interview/evaluate', payload);
+    return answerEvaluationResponseSchema.parse(response.data);
+  } catch (error) {
+    if (error.name === 'ZodError') {
+      throw new AppError('AI service returned an invalid answer evaluation payload', 502);
+    }
+    if (error.code === 'ECONNABORTED') {
+      throw new AppError('AI service timed out while evaluating answer', 504);
+    }
+    throw new AppError(
+      error.response?.data?.detail || 'AI answer evaluation service is unavailable',
       502
     );
   }

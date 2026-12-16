@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { profileApi } from '../api/profileApi.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { updateProfileSchema } from '../schemas/profileSchemas.js';
+import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import FormInput from '../components/common/FormInput.jsx';
 import Button from '../components/common/Button.jsx';
 
@@ -61,7 +62,7 @@ export default function ProfilePage() {
       setUser(res.data?.user);
       toast.success('Profile updated');
     } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to update profile');
+      toast.error(getFriendlyErrorMessage(error, 'Failed to update profile'));
     }
   }
 

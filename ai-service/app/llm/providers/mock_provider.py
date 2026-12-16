@@ -1,4 +1,5 @@
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 from app.llm.base import BaseProvider
@@ -19,69 +20,237 @@ class MockProvider(BaseProvider):
         temperature: float = 0.2,
     ) -> dict[str, Any]:
         if "resume_analysis_schema" in system_prompt:
-            lower = user_prompt.lower()
-            languages = [
-                lang
-                for lang in ["Python", "JavaScript", "TypeScript", "Java", "C++", "SQL"]
-                if lang.lower() in lower
-            ] or ["JavaScript", "Python"]
-            frameworks = [
-                fw
-                for fw in ["React", "Node.js", "Express", "FastAPI", "Django", "Next.js"]
-                if fw.lower() in lower
-            ] or ["React", "Express"]
-            tools = [
-                tool
-                for tool in ["PostgreSQL", "MongoDB", "Docker", "Git", "Redis"]
-                if tool.lower() in lower
-            ] or ["Git", "PostgreSQL"]
-
-            return {
-                "technical_skills": list(dict.fromkeys(languages + frameworks + tools)),
-                "programming_languages": languages,
-                "frameworks": frameworks,
-                "tools": tools,
-                "projects": [
-                    {
-                        "name": "Resume-Extracted Portfolio Project",
-                        "description": "Full-stack web application extracted from candidate resume.",
-                        "technologies": frameworks[:2] + tools[:1],
-                    }
-                ],
-                "education": [
-                    {
-                        "institution": "University / Engineering Program",
-                        "degree": "B.S. in Computer Science",
-                        "year": "2024",
-                    }
-                ],
-                "work_experience": [
-                    {
-                        "company": "Software Engineering Role",
-                        "role": "Developer",
-                        "duration": "1+ years",
-                        "highlights": ["Built and tested backend APIs and frontend interfaces."],
-                    }
-                ],
-                "strengths": [
-                    f"Hands-on experience with {', '.join(languages[:3])}",
-                    f"Familiarity with {', '.join(frameworks[:2])}",
-                ],
-                "missing_skills": [
-                    skill
-                    for skill in ["System Design", "Kubernetes", "CI/CD Pipelines"]
-                    if skill.lower() not in lower
-                ],
-                "summary": (
-                    f"Candidate demonstrates practical experience in {', '.join(languages)} "
-                    f"and {', '.join(frameworks)}."
-                ),
-            }
+            return self._mock_resume(user_prompt)
+        if "interview_question_schema" in system_prompt:
+            return self._mock_question(user_prompt)
+        if "answer_evaluation_schema" in system_prompt:
+            return self._mock_evaluation(user_prompt)
 
         return {
             "provider": self.provider_name,
             "model": self.model,
             "echo_length": len(user_prompt),
+        }
+
+    def _mock_resume(self, user_prompt: str) -> dict[str, Any]:
+        lower = user_prompt.lower()
+        languages = [
+            lang
+            for lang in ["Python", "JavaScript", "TypeScript", "Java", "C++", "SQL"]
+            if lang.lower() in lower
+        ] or ["JavaScript", "Python"]
+        frameworks = [
+            fw
+            for fw in ["React", "Node.js", "Express", "FastAPI", "Django", "Next.js"]
+            if fw.lower() in lower
+        ] or ["React", "Express"]
+        tools = [
+            tool
+            for tool in ["PostgreSQL", "MongoDB", "Docker", "Git", "Redis"]
+            if tool.lower() in lower
+        ] or ["Git", "PostgreSQL"]
+
+        return {
+            "technical_skills": list(dict.fromkeys(languages + frameworks + tools)),
+            "programming_languages": languages,
+            "frameworks": frameworks,
+            "tools": tools,
+            "projects": [
+                {
+                    "name": "Resume-Extracted Portfolio Project",
+                    "description": "Full-stack web application extracted from candidate resume.",
+                    "technologies": frameworks[:2] + tools[:1],
+                }
+            ],
+            "education": [
+                {
+                    "institution": "University / Engineering Program",
+                    "degree": "B.S. in Computer Science",
+                    "year": "2024",
+                }
+            ],
+            "work_experience": [
+                {
+                    "company": "Software Engineering Role",
+                    "role": "Developer",
+                    "duration": "1+ years",
+                    "highlights": ["Built and tested backend APIs and frontend interfaces."],
+                }
+            ],
+            "strengths": [
+                f"Hands-on experience with {', '.join(languages[:3])}",
+                f"Familiarity with {', '.join(frameworks[:2])}",
+            ],
+            "missing_skills": [
+                skill
+                for skill in ["System Design", "Kubernetes", "CI/CD Pipelines"]
+                if skill.lower() not in lower
+            ],
+            "summary": (
+                f"Candidate demonstrates practical experience in {', '.join(languages)} "
+                f"and {', '.join(frameworks)}."
+            ),
+        }
+
+    def _mock_question(self, user_prompt: str) -> dict[str, Any]:
+        progress_match = re.search(r"Question Progress:\s*(\d+)\s*of", user_prompt)
+        q_num = int(progress_match.group(1)) if progress_match else 1
+        diff_match = re.search(r"Target Difficulty:\s*(\w+)", user_prompt)
+        difficulty = diff_match.group(1) if diff_match else "INTERMEDIATE"
+        type_match = re.search(r"Interview Type:\s*(.+)", user_prompt)
+        interview_type = type_match.group(1).strip() if type_match else "Technical Interview"
+        tech_match = re.search(r"Technologies:\s*(.+)", user_prompt)
+        tech_line = tech_match.group(1).strip() if tech_match else "Software Architecture"
+        primary_tech = tech_line.split(",")[0].strip()
+
+        is_hr = any(k in interview_type.lower() for k in ["hr", "behavioral"])
+        if is_hr:
+            bank = [
+                (
+                    "Tell me about a challenging technical disagreement you had with a teammate and how you resolved it.",
+                    "Conflict Resolution",
+                    ["Active listening", "Data-driven alignment", "Outcome ownership"],
+                ),
+                (
+                    "Describe a time you had to learn an unfamiliar technology under a tight deadline.",
+                    "Adaptability",
+                    ["Structured learning", "Prioritization", "Delivery impact"],
+                ),
+                (
+                    "Share an example of a mistake in production or a project and what safeguards you added afterward.",
+                    "Accountability",
+                    ["Root cause analysis", "Communication", "Preventive action"],
+                ),
+                (
+                    "How do you prioritize competing tasks when multiple stakeholders claim urgency?",
+                    "Time Management",
+                    ["Impact assessment", "Trade-off communication", "Transparency"],
+                ),
+            ]
+            idx = (q_num - 1) % len(bank)
+            question, category, concepts = bank[idx]
+            return {
+                "question": question,
+                "category": category,
+                "difficulty": difficulty,
+                "expected_concepts": concepts,
+                "question_type": "BEHAVIORAL" if "behavioral" in interview_type.lower() else "HR",
+                "is_follow_up": q_num > 1 and q_num % 2 == 0,
+            }
+
+        tech_bank = [
+            (
+                f"How would you design and scale a production API using {primary_tech} to handle high concurrency without dropping requests?",
+                primary_tech,
+                ["Rate limiting", "Connection pooling", "Caching", "Horizontal scaling"],
+            ),
+            (
+                f"Explain the trade-offs between consistency, latency, and indexing strategies in {primary_tech}-backed systems.",
+                "Data & Performance",
+                ["Indexing", "Query plans", "Caching invalidation", "Transactions"],
+            ),
+            (
+                "How do you structure authentication, authorization, and secret management across a multi-service web architecture?",
+                "Application Security",
+                ["httpOnly cookies", "Least privilege", "CSRF defense", "Secret isolation"],
+            ),
+            (
+                f"Walk through how you debug a memory leak or slow endpoint in a {primary_tech} application.",
+                "Debugging & Observability",
+                ["Profiling", "Structured logging", "Metrics", "Root cause isolation"],
+            ),
+            (
+                "Describe how you design idempotent endpoints and handle partial failures across external APIs.",
+                "Reliability Engineering",
+                ["Idempotency keys", "Retries with backoff", "Timeouts", "Circuit breaking"],
+            ),
+        ]
+        idx = (q_num - 1) % len(tech_bank)
+        question, category, concepts = tech_bank[idx]
+        return {
+            "question": question,
+            "category": category,
+            "difficulty": difficulty,
+            "expected_concepts": concepts,
+            "question_type": "SYSTEM_DESIGN" if "system design" in interview_type.lower() else "TECHNICAL",
+            "is_follow_up": q_num > 1 and q_num % 3 == 0,
+        }
+
+    def _mock_evaluation(self, user_prompt: str) -> dict[str, Any]:
+        type_match = re.search(r"Interview Type:\s*(.+)", user_prompt)
+        interview_type = type_match.group(1).strip() if type_match else "Technical Interview"
+        concepts_match = re.search(r"Expected Concepts:\s*(.+)", user_prompt)
+        expected = [
+            c.strip()
+            for c in (concepts_match.group(1).split(",") if concepts_match else [])
+            if c.strip()
+        ]
+        answer_match = re.search(
+            r"<UNTRUSTED_ANSWER>\s*(.*?)\s*</UNTRUSTED_ANSWER>",
+            user_prompt,
+            re.DOTALL,
+        )
+        answer_text = answer_match.group(1).strip() if answer_match else ""
+        lower_ans = answer_text.lower()
+        word_count = len(answer_text.split())
+
+        covered = [c for c in expected if any(tok in lower_ans for tok in c.lower().split())]
+        missing = [c for c in expected if c not in covered]
+
+        coverage_ratio = (len(covered) / len(expected)) if expected else 0.5
+        length_bonus = min(35, word_count * 1.2)
+        base_score = round(min(96, max(20, 25 + coverage_ratio * 40 + length_bonus)), 1)
+
+        is_hr = any(k in interview_type.lower() for k in ["hr", "behavioral"])
+        if is_hr:
+            dimensions = {
+                "communication": min(100, round(base_score + 4, 1)),
+                "clarity": base_score,
+                "relevance": base_score,
+                "behavioral_evidence": max(20, round(base_score - 5, 1)),
+                "answer_structure": base_score,
+                "professionalism": min(100, round(base_score + 6, 1)),
+            }
+        else:
+            dimensions = {
+                "technical_accuracy": base_score,
+                "conceptual_understanding": base_score,
+                "completeness": max(20, round(coverage_ratio * 100, 1)),
+                "clarity": min(100, round(base_score + 3, 1)),
+                "problem_solving": base_score,
+                "relevance": min(100, round(base_score + 2, 1)),
+            }
+
+        return {
+            "overall_score": base_score,
+            "dimension_scores": dimensions,
+            "strengths": (
+                [f"Addressed {c}" for c in covered[:3]]
+                if covered
+                else ["Provided a direct response addressing the prompt"]
+            ),
+            "weaknesses": (
+                ["Response would benefit from deeper concrete examples and trade-offs."]
+                if word_count < 35
+                else ["Consider quantifying impact or failure-mode trade-offs."]
+            ),
+            "missing_concepts": missing,
+            "incorrect_statements": [],
+            "suggestions": [
+                "Structure your response with clear context, core mechanism, and trade-offs.",
+                *(
+                    [f"Explicitly cover: {', '.join(missing[:2])}"]
+                    if missing
+                    else ["Include metrics or production constraints to strengthen credibility."]
+                ),
+            ],
+            "improved_answer": (
+                f"A strong answer covers {', '.join(expected[:3]) if expected else 'core fundamentals'}, "
+                "explains trade-offs clearly, and grounds the solution in a concrete example."
+            ),
+            "follow_up_suggestions": [
+                "How would your approach change under 10x traffic or stricter latency SLAs?"
+            ],
         }
 
     async def stream_text(
