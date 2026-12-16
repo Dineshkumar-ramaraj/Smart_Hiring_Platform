@@ -143,4 +143,16 @@ export const interviewController = {
       return next(error);
     }
   },
+
+  async getReport(req, res, next) {
+    try {
+      const reportData = await interviewService.getInterviewReport(req.params.id, req.user.id);
+      return sendSuccess(res, {
+        message: 'Interview report retrieved successfully',
+        data: reportData,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
 };

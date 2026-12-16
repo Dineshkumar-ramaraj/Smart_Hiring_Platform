@@ -100,6 +100,14 @@ export default function InterviewsListPage() {
                     {item.overallScore}%
                   </span>
                 )}
+                {item.status === 'COMPLETED' && (
+                  <Link
+                    to={`/interviews/${item.id}/report`}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <span>Report</span>
+                  </Link>
+                )}
                 <Link
                   to={`/interviews/${item.id}`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"

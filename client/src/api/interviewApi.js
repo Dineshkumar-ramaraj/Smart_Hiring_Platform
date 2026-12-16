@@ -38,6 +38,11 @@ export const interviewApi = {
     return response.data;
   },
 
+  async getReport(id) {
+    const response = await http.get(`/interviews/${id}/report`);
+    return response.data;
+  },
+
   async streamNextQuestion(id, { signal, onToken, onComplete, onError }) {
     const response = await fetch(`${API_BASE_URL}/interviews/${id}/questions/stream`, {
       method: 'GET',

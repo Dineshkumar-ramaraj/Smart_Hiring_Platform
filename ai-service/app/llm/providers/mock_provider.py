@@ -27,6 +27,8 @@ class MockProvider(BaseProvider):
             return self._mock_evaluation(user_prompt)
         if "code_review_schema" in system_prompt:
             return self._mock_code_review(user_prompt)
+        if "report_generate_schema" in system_prompt:
+            return self._mock_report(user_prompt)
 
         return {
             "provider": self.provider_name,
@@ -293,6 +295,69 @@ class MockProvider(BaseProvider):
                 "How would your solution behave if the input size increased by 100x?",
                 "Can you reduce auxiliary memory usage further?",
             ],
+        }
+
+    def _mock_report(self, user_prompt: str) -> dict[str, Any]:
+        scores = [float(m) for m in re.findall(r"'overall_score':\s*([\d.]+)", user_prompt)]
+        avg = round(sum(scores) / len(scores), 1) if scores else 72.0
+
+        return {
+            "overall_score": avg,
+            "category_scores": {
+                "technical": avg,
+                "communication": min(100.0, round(avg + 4, 1)),
+                "problem_solving": max(0.0, round(avg - 2, 1)),
+                "coding": avg,
+            },
+            "strengths": [
+                "Consistent technical clarity across answered prompts.",
+                "Structured communication of engineering trade-offs.",
+            ],
+            "weaknesses": [
+                "Deepen quantitative scalability examples and failure-mode analysis."
+            ],
+            "missing_concepts": ["Circuit Breakers", "Query Execution Plans"],
+            "recommendations": [
+                {
+                    "title": "Reinforce Distributed Systems Trade-offs",
+                    "description": "Practice explaining caching invalidation, backpressure, and idempotency.",
+                    "priority": "HIGH",
+                },
+                {
+                    "title": "Timed Coding Complexity Drills",
+                    "description": "Solve 3 medium array/graph problems per week and state Big-O upfront.",
+                    "priority": "MEDIUM",
+                },
+            ],
+            "recommended_topics": [
+                "PostgreSQL Query Optimization",
+                "Rate Limiting & Caching Patterns",
+                "System Design Failure Modes",
+            ],
+            "learning_roadmap": [
+                {
+                    "phase": "Phase 1 — Core Foundations",
+                    "timeframe": "Week 1",
+                    "focus_areas": ["SQL Indexing", "Concurrency & Async Patterns"],
+                    "action_items": [
+                        "Review B-Tree vs GIN indexes with EXPLAIN ANALYZE.",
+                        "Complete 2 backend mock interviews.",
+                    ],
+                },
+                {
+                    "phase": "Phase 2 — Production Readiness",
+                    "timeframe": "Week 2",
+                    "focus_areas": ["Distributed Reliability", "Edge-Case Testing"],
+                    "action_items": [
+                        "Practice system design failure scenarios.",
+                        "Submit 4 coding challenges targeting 100% Judge0 pass rate.",
+                    ],
+                },
+            ],
+            "summary": (
+                f"Overall interview score is {avg}%. Strong baseline engineering communication; "
+                "prioritizing system reliability patterns and deeper quantitative trade-offs will elevate readiness."
+            ),
         }
 
     async def stream_text(

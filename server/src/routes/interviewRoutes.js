@@ -25,5 +25,6 @@ router.get(
 );
 router.post('/:id/answers', validateRequest(submitAnswerSchema), interviewController.submitAnswer);
 router.post('/:id/finish', validateRequest(interviewIdParamSchema), interviewController.finish);
+router.get('/:id/report', validateRequest(interviewIdParamSchema), interviewController.getReport);
 
 export default router;

@@ -177,6 +177,13 @@ vi.mock('../src/repositories/postgres/interviewRepository.js', () => ({
   },
 }));
 
+vi.mock('../src/repositories/postgres/reportRepository.js', () => ({
+  reportRepository: {
+    findByInterviewIdForUser: vi.fn().mockResolvedValue(null),
+    upsertReport: vi.fn(async (data) => ({ id: 'rep-1', ...data })),
+  },
+}));
+
 import { createApp } from '../src/app.js';
 
 describe('AI Mock Interview API (Phase 5)', () => {

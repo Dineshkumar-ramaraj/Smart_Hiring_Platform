@@ -111,6 +111,47 @@ const codeReviewResponseSchema = z.object({
   }),
 });
 
+const reportGenerateResponseSchema = z.object({
+  report: z.object({
+    overall_score: z.number().min(0).max(100),
+    category_scores: z.object({
+      technical: z.number().min(0).max(100),
+      communication: z.number().min(0).max(100),
+      problem_solving: z.number().min(0).max(100),
+      coding: z.number().min(0).max(100),
+    }),
+    strengths: z.array(z.string()).default([]),
+    weaknesses: z.array(z.string()).default([]),
+    missing_concepts: z.array(z.string()).default([]),
+    recommendations: z
+      .array(
+        z.object({
+          title: z.string(),
+          description: z.string().default(''),
+          priority: z.enum(['HIGH', 'MEDIUM', 'LOW']).default('MEDIUM'),
+        })
+      )
+      .default([]),
+    recommended_topics: z.array(z.string()).default([]),
+    learning_roadmap: z
+      .array(
+        z.object({
+          phase: z.string(),
+          timeframe: z.string(),
+          focus_areas: z.array(z.string()).default([]),
+          action_items: z.array(z.string()).default([]),
+        })
+      )
+      .default([]),
+    summary: z.string().min(1),
+  }),
+  metadata: z.object({
+    provider: z.string(),
+    model: z.string(),
+    prompt_version: z.string(),
+  }),
+});
+
 export async function checkAiServiceHealth() {
   try {
     const response = await aiHttpClient.get('/health', { timeout: 3000 });
@@ -250,6 +291,24 @@ export async function reviewCodeWithAi(payload) {
     }
     throw new AppError(
       error.response?.data?.detail || 'AI code review service is unavailable',
+      502
+    );
+  }
+}
+
+export async function generateReportWithAi(payload) {
+  try {
+    const response = await aiHttpClient.post('/ai/report/generate', payload);
+    return reportGenerateResponseSchema.parse(response.data);
+  } catch (error) {
+    if (error.name === 'ZodError') {
+      throw new AppError('AI service returned an invalid report payload', 502);
+    }
+    if (error.code === 'ECONNABORTED') {
+      throw new AppError('AI service timed out while generating report', 504);
+    }
+    throw new AppError(
+      error.response?.data?.detail || 'AI report generation service is unavailable',
       502
     );
   }

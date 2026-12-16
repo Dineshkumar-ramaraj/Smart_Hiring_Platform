@@ -1,9 +1,11 @@
 import { interviewRepository } from '../repositories/postgres/interviewRepository.js';
+import { reportRepository } from '../repositories/postgres/reportRepository.js';
 import { resumeRepository } from '../repositories/postgres/resumeRepository.js';
 import { interviewContextRepository } from '../repositories/mongo/interviewContextRepository.js';
 import { aiLogRepository } from '../repositories/mongo/aiLogRepository.js';
 import {
   evaluateAnswerWithAi,
+  generateReportWithAi,
   streamInterviewQuestionWithAi,
 } from '../integrations/ai/aiClient.js';
 import { AppError } from '../utils/AppError.js';
@@ -41,6 +43,115 @@ function sanitizeInterviewDetail(interview) {
     return { ...interview, resume: safeResume };
   }
   return interview;
+}
+
+function buildFallbackReport(interview, overallScore) {
+  const evaluations = (interview.questions || [])
+    .map((q) => q.answer?.evaluation)
+    .filter(Boolean);
+
+  const strengths = Array.from(
+    new Set(evaluations.flatMap((ev) => ev.strengths || []))
+  ).slice(0, 6);
+  const weaknesses = Array.from(
+    new Set(evaluations.flatMap((ev) => ev.weaknesses || []))
+  ).slice(0, 6);
+  const missingConcepts = Array.from(
+    new Set(evaluations.flatMap((ev) => ev.missingConcepts || []))
+  ).slice(0, 8);
+
+  return {
+    overallScore,
+    categoryScores: {
+      technical: overallScore,
+      communication: overallScore,
+      problem_solving: overallScore,
+      coding: 0,
+    },
+    strengths,
+    weaknesses,
+    missingConcepts,
+    recommendations: missingConcepts.slice(0, 4).map((concept) => ({
+      title: `Review ${concept}`,
+      description: `Practice explaining ${concept} with concrete examples.`,
+      priority: 'MEDIUM',
+    })),
+    recommendedTopics: missingConcepts.slice(0, 5),
+    learningRoadmap: [],
+    summary: `Interview completed with an overall score of ${overallScore}%.`,
+  };
+}
+
+async function generateAndPersistReport(interview, userId, computedOverallScore) {
+  const questions = (interview.questions || []).map((q) => ({
+    order: q.order,
+    question: q.question,
+    category: q.category,
+    difficulty: q.difficulty,
+  }));
+  const answers = (interview.questions || []).map((q) => ({
+    answerText: q.answer?.answerText || '',
+    answerMode: q.answer?.answerMode || 'TEXT',
+  }));
+  const evaluations = (interview.questions || []).map((q) => q.answer?.evaluation || {});
+  const codingResults = (interview.codingSubmissions || []).map((sub) => ({
+    language: sub.language,
+    executionStatus: sub.executionStatus,
+    passedCount: sub.passedCount,
+    totalCount: sub.totalCount,
+  }));
+
+  const startedAt = Date.now();
+  try {
+    const aiRes = await generateReportWithAi({
+      interview_metadata: {
+        title: interview.title,
+        jobRole: interview.jobRole,
+        interviewType: interview.interviewType,
+        difficulty: interview.difficulty,
+        totalQuestions: interview.totalQuestions,
+      },
+      questions,
+      answers,
+      evaluations,
+      coding_results: codingResults,
+    });
+
+    const reportData = aiRes.report;
+    const saved = await reportRepository.upsertReport({
+      userId,
+      interviewId: interview.id,
+      overallScore: computedOverallScore ?? reportData.overall_score,
+      categoryScores: reportData.category_scores,
+      strengths: reportData.strengths,
+      weaknesses: reportData.weaknesses,
+      missingConcepts: reportData.missing_concepts,
+      recommendations: reportData.recommendations,
+      recommendedTopics: reportData.recommended_topics,
+      learningRoadmap: reportData.learning_roadmap,
+      summary: reportData.summary,
+    });
+
+    await aiLogRepository.recordInteraction({
+      userId,
+      interviewId: interview.id,
+      taskType: 'REPORT_GEN',
+      provider: aiRes.metadata.provider,
+      model: aiRes.metadata.model,
+      promptVersion: aiRes.metadata.prompt_version,
+      processingTimeMs: Date.now() - startedAt,
+      status: 'SUCCESS',
+    });
+
+    return saved;
+  } catch {
+    const fallback = buildFallbackReport(interview, computedOverallScore);
+    return reportRepository.upsertReport({
+      userId,
+      interviewId: interview.id,
+      ...fallback,
+    });
+  }
 }
 
 export const interviewService = {
@@ -325,7 +436,12 @@ export const interviewService = {
     }
 
     if (interview.status === 'COMPLETED') {
-      return sanitizeInterviewDetail(interview);
+      const existingReport =
+        interview.report || (await reportRepository.findByInterviewIdForUser(id, userId));
+      return {
+        ...sanitizeInterviewDetail(interview),
+        report: existingReport || null,
+      };
     }
 
     const scores = interview.questions
@@ -337,6 +453,35 @@ export const interviewService = {
         ? Number((scores.reduce((sum, s) => sum + s, 0) / scores.length).toFixed(1))
         : 0;
 
-    return interviewRepository.finishInterview(id, userId, overallScore);
+    const completed = await interviewRepository.finishInterview(id, userId, overallScore);
+    const report =
+      interview.report || (await generateAndPersistReport(interview, userId, overallScore));
+
+    return {
+      ...completed,
+      report,
+    };
+  },
+
+  async getInterviewReport(id, userId) {
+    const interview = await interviewRepository.findByIdForUser(id, userId);
+    if (!interview) {
+      throw new AppError('Interview not found', 404);
+    }
+
+    if (interview.status !== 'COMPLETED') {
+      throw new AppError('Complete the interview before viewing its performance report', 400);
+    }
+
+    // Avoid unnecessary LLM regeneration when report is already persisted in PostgreSQL
+    let report = await reportRepository.findByInterviewIdForUser(id, userId);
+    if (!report) {
+      report = await generateAndPersistReport(interview, userId, interview.overallScore ?? 0);
+    }
+
+    return {
+      interview: sanitizeInterviewDetail(interview),
+      report,
+    };
   },
 };

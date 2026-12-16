@@ -45,7 +45,13 @@ export const interviewRepository = {
         ? {
             createdAt: {
               ...(from ? { gte: new Date(from) } : {}),
-              ...(to ? { lte: new Date(to) } : {}),
+              ...(to
+                ? {
+                    lte: /^\d{4}-\d{2}-\d{2}$/.test(to)
+                      ? new Date(`${to}T23:59:59.999Z`)
+                      : new Date(to),
+                  }
+                : {}),
             },
           }
         : {}),
@@ -112,6 +118,17 @@ export const interviewRepository = {
                 evaluation: true,
               },
             },
+          },
+        },
+        codingSubmissions: {
+          select: {
+            id: true,
+            language: true,
+            executionStatus: true,
+            passedCount: true,
+            totalCount: true,
+            evaluation: true,
+            submittedAt: true,
           },
         },
         report: true,
