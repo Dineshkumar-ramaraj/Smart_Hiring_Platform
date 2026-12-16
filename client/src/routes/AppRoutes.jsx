@@ -11,6 +11,8 @@ import ResumePage from '../pages/ResumePage.jsx';
 import InterviewsListPage from '../pages/InterviewsListPage.jsx';
 import CreateInterviewPage from '../pages/CreateInterviewPage.jsx';
 import LiveInterviewPage from '../pages/LiveInterviewPage.jsx';
+import CodingProblemsPage from '../pages/CodingProblemsPage.jsx';
+import CodingWorkspacePage from '../pages/CodingWorkspacePage.jsx';
 import AnalyticsPage from '../pages/AnalyticsPage.jsx';
 import ProfilePage from '../pages/ProfilePage.jsx';
 import SettingsPage from '../pages/SettingsPage.jsx';
@@ -59,6 +61,8 @@ export default function AppRoutes() {
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/interviews" element={<InterviewsListPage />} />
         <Route path="/interviews/create" element={<CreateInterviewPage />} />
+        <Route path="/coding" element={<CodingProblemsPage />} />
+        <Route path="/coding/:id" element={<CodingWorkspacePage />} />
         <Route path="/resume" element={<ResumePage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/profile" element={<ProfilePage />} />

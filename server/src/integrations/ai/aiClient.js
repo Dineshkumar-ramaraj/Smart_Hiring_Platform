@@ -92,6 +92,25 @@ const answerEvaluationResponseSchema = z.object({
   }),
 });
 
+const codeReviewResponseSchema = z.object({
+  review: z.object({
+    code_quality_score: z.number().min(0).max(100),
+    correctness_analysis: z.string().min(1),
+    time_complexity: z.string(),
+    space_complexity: z.string(),
+    bugs: z.array(z.string()).default([]),
+    optimization_suggestions: z.array(z.string()).default([]),
+    best_practices: z.array(z.string()).default([]),
+    improved_approach: z.string(),
+    follow_up_questions: z.array(z.string()).default([]),
+  }),
+  metadata: z.object({
+    provider: z.string(),
+    model: z.string(),
+    prompt_version: z.string(),
+  }),
+});
+
 export async function checkAiServiceHealth() {
   try {
     const response = await aiHttpClient.get('/health', { timeout: 3000 });
@@ -213,6 +232,24 @@ export async function evaluateAnswerWithAi(payload) {
     }
     throw new AppError(
       error.response?.data?.detail || 'AI answer evaluation service is unavailable',
+      502
+    );
+  }
+}
+
+export async function reviewCodeWithAi(payload) {
+  try {
+    const response = await aiHttpClient.post('/ai/code/review', payload);
+    return codeReviewResponseSchema.parse(response.data);
+  } catch (error) {
+    if (error.name === 'ZodError') {
+      throw new AppError('AI service returned an invalid code review payload', 502);
+    }
+    if (error.code === 'ECONNABORTED') {
+      throw new AppError('AI service timed out while reviewing code', 504);
+    }
+    throw new AppError(
+      error.response?.data?.detail || 'AI code review service is unavailable',
       502
     );
   }

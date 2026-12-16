@@ -25,6 +25,8 @@ class MockProvider(BaseProvider):
             return self._mock_question(user_prompt)
         if "answer_evaluation_schema" in system_prompt:
             return self._mock_evaluation(user_prompt)
+        if "code_review_schema" in system_prompt:
+            return self._mock_code_review(user_prompt)
 
         return {
             "provider": self.provider_name,
@@ -250,6 +252,46 @@ class MockProvider(BaseProvider):
             ),
             "follow_up_suggestions": [
                 "How would your approach change under 10x traffic or stricter latency SLAs?"
+            ],
+        }
+
+    def _mock_code_review(self, user_prompt: str) -> dict[str, Any]:
+        match = re.search(r"Verified Judge0 Status:\s*(\w+)\s*\((\d+)/(\d+)", user_prompt)
+        status = match.group(1) if match else "UNKNOWN"
+        passed = int(match.group(2)) if match else 0
+        total = int(match.group(3)) if match else 0
+        all_passed = total > 0 and passed == total and status == "ACCEPTED"
+
+        score = 88.0 if all_passed else round(max(25.0, (passed / total) * 65.0), 1) if total > 0 else 40.0
+        return {
+            "code_quality_score": score,
+            "correctness_analysis": (
+                f"Verified execution passed all {passed}/{total} test cases."
+                if all_passed
+                else f"Verified execution passed {passed}/{total} test cases (status: {status}). Fix failing edge cases before optimizing."
+            ),
+            "time_complexity": "O(n) or O(n log n) depending on loop/lookup structure",
+            "space_complexity": "O(n) auxiliary space",
+            "bugs": (
+                []
+                if all_passed
+                else [f"Solution did not pass all verified Judge0 tests ({passed}/{total} passed)."]
+            ),
+            "optimization_suggestions": [
+                "Prefer hash-based lookups where applicable to avoid quadratic scans.",
+                "Validate boundary inputs such as empty collections or single-element arrays.",
+            ],
+            "best_practices": [
+                "Keep input parsing separate from core algorithm logic for testability.",
+                "Use clear variable names aligned with domain concepts.",
+            ],
+            "improved_approach": (
+                "Encapsulate the core algorithm in a pure function, handle boundary inputs early, "
+                "and verify edge cases against constraints."
+            ),
+            "follow_up_questions": [
+                "How would your solution behave if the input size increased by 100x?",
+                "Can you reduce auxiliary memory usage further?",
             ],
         }
 

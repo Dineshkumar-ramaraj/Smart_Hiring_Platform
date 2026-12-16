@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart2,
+  Code2,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -15,6 +16,7 @@ import { useAuth } from '../hooks/useAuth.js';
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/interviews', label: 'Interviews', icon: MessageSquare },
+  { to: '/coding', label: 'Coding Practice', icon: Code2 },
   { to: '/resume', label: 'Resume', icon: FileText },
   { to: '/analytics', label: 'Analytics', icon: BarChart2 },
   { to: '/profile', label: 'Profile', icon: User },
