@@ -1,10 +1,11 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BarChart2, LayoutDashboard, LogOut, Settings, Sparkles, User } from 'lucide-react';
+import { BarChart2, FileText, LayoutDashboard, LogOut, Settings, Sparkles, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../hooks/useAuth.js';
 
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { to: '/resume', label: 'Resume', icon: FileText },
   { to: '/analytics', label: 'Analytics', icon: BarChart2 },
   { to: '/profile', label: 'Profile', icon: User },
   { to: '/settings', label: 'Settings', icon: Settings },
