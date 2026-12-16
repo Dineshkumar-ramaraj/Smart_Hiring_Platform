@@ -81,13 +81,13 @@ Stateless internal AI microservice:
 
 | Phase | Scope | Status |
 |---|---|---|
-| **Phase 1** | Architecture docs, monorepo structure, React/Express/FastAPI skeletons, Prisma & Mongoose schemas, env config, health checks | In Progress |
-| **Phase 2** | Authentication (register, login, logout, httpOnly JWT cookies, `UserSession`, protected routes, profile management) | Pending |
-| **Phase 3** | SaaS Dashboard (real PostgreSQL aggregates, empty states, Recharts performance widgets) | Pending |
-| **Phase 4** | Resume Management (private storage abstraction, PDF validation/text extraction, FastAPI parsing, structured display) | Pending |
-| **Phase 5** | AI Mock Interviews (config, contextual question generation, SSE streaming, idempotent answer submission, evaluation) | Pending |
-| **Phase 6** | Voice Interview (Web Speech API STT/TTS, confirmation before submit, graceful text fallback) | Pending |
-| **Phase 7** | Coding Practice (Monaco Editor, Judge0 public/hidden test runs, AI code review) | Pending |
-| **Phase 8** | Performance Reports & History (AI report synthesis, persisted reports, searchable/paginated history, analytics) | Pending |
-| **Phase 9** | Security Hardening & Automated Testing (full unit/integration suites across client/server/ai-service) | Pending |
-| **Phase 10** | Production Deployment Config & Final Verification | Pending |
+| **Phase 1** | Architecture docs, monorepo structure, React/Express/FastAPI skeletons, Prisma & Mongoose schemas, env config, health checks | Completed |
+| **Phase 2** | Authentication (register, login, logout, httpOnly JWT cookies, `UserSession`, protected routes, profile management) | Completed |
+| **Phase 3** | SaaS Dashboard (real PostgreSQL aggregates, empty states, Recharts performance widgets, `/analytics`) | Completed |
+| **Phase 4** | Resume Management (private storage abstraction, PDF validation/text extraction, FastAPI parsing, structured display) | Completed |
+| **Phase 5** | AI Mock Interviews (config, contextual question generation, SSE streaming, idempotent answer submission, evaluation) | Completed |
+| **Phase 6** | Voice Interview (Web Speech API STT/TTS, confirmation before submit, graceful text fallback) | Completed |
+| **Phase 7** | Coding Practice (Monaco Editor, Judge0 sample/hidden execution, AI code review) | Completed |
+| **Phase 8** | Performance Reports & History (AI report synthesis, persisted reports, searchable/paginated history) | Completed |
+| **Phase 9** | Security Hardening & Optimization (NoSQL sanitization, AI/code rate limiters, React ErrorBoundary, route/vendor chunk splitting) | Completed |
+| **Phase 10** | Production Deployment Config (multi-stage Dockerfiles, Nginx SPA/SSE reverse proxy, `docker-compose.prod.yml`, full docs) | Completed |

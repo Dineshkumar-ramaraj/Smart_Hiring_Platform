@@ -17,7 +17,9 @@
 ## 3. Input, Ownership & Injection Defenses
 - **Validation**: Every Express route validates `body`, `query`, and `params` via Zod schemas before touching controllers.
 - **Ownership Enforcement**: All resource endpoints (`resumes`, `interviews`, `submissions`, `reports`) scope queries by `userId: req.user.id` and return `403`/`404` appropriately.
-- **SQL & NoSQL Injection Prevention**: Prisma parameterized queries for PostgreSQL; Mongoose typed schemas with explicit field whitelisting and `$`-operator stripping on query inputs.
+- **SQL & NoSQL Injection Prevention**: Prisma parameterized queries for PostgreSQL; Mongoose typed schemas paired with global `sanitizeRequestInputs` middleware stripping `$`-prefixed and dotted keys from `req.body` and `req.query`.
+- **Safe Error Responses**: `errorHandler` never returns raw Prisma (`P2021`, `P1001`, `PrismaClient*`), SQL, or internal stack errors to HTTP clients, and the React UI (`getFriendlyErrorMessage`) enforces a secondary guard against `5xx`/ORM text.
+- **Production Secret Guards**: Startup validation rejects placeholder or short (`<32` char) secrets when `NODE_ENV=production`.
 
 ## 4. File Upload & Storage Security
 - Uploads are processed by Multer with memory/temp bounds (`<= 5 MB`), `application/pdf` MIME check, **and** `%PDF-` magic-byte verification.
