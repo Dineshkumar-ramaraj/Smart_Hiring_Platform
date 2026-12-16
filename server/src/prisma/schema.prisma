@@ -1,0 +1,349 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ExperienceLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum SubscriptionPlan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  EXPIRED
+}
+
+enum ResumeStatus {
+  UPLOADED
+  PROCESSING
+  ANALYZED
+  FAILED
+}
+
+enum InterviewMode {
+  TEXT
+  VOICE
+  MIXED
+  CODING
+}
+
+enum InterviewStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  INTERRUPTED
+}
+
+enum QuestionStatus {
+  PENDING
+  ASKED
+  ANSWERED
+  SKIPPED
+}
+
+enum AnswerMode {
+  TEXT
+  VOICE
+}
+
+enum SubmissionStatus {
+  PENDING
+  RUNNING
+  ACCEPTED
+  WRONG_ANSWER
+  TIME_LIMIT_EXCEEDED
+  COMPILATION_ERROR
+  RUNTIME_ERROR
+  INTERNAL_ERROR
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("USER")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile           Profile?
+  subscription      Subscription?
+  progress          UserProgress?
+  sessions          UserSession[]
+  resumes           Resume[]
+  interviews        Interview[]
+  interviewAnswers  InterviewAnswer[]
+  codingSubmissions CodingSubmission[]
+  reports           InterviewReport[]
+
+  @@index([createdAt])
+}
+
+model Profile {
+  id                   String          @id @default(uuid())
+  userId               String          @unique
+  experienceLevel      ExperienceLevel @default(INTERMEDIATE)
+  preferredRoles       String[]        @default([])
+  technicalSkills      String[]        @default([])
+  bio                  String?
+  interviewPreferences Json?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSession {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenId   String    @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Subscription {
+  id                 String             @id @default(uuid())
+  userId             String             @unique
+  plan               SubscriptionPlan   @default(FREE)
+  status             SubscriptionStatus @default(ACTIVE)
+  aiCreditsRemaining Int                @default(50)
+  currentPeriodEnd   DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserProgress {
+  id                     String    @id @default(uuid())
+  userId                 String    @unique
+  totalInterviews        Int       @default(0)
+  completedInterviews    Int       @default(0)
+  averageScore           Float     @default(0)
+  codingSubmissionsCount Int       @default(0)
+  codingPassedCount      Int       @default(0)
+  skillStats             Json?
+  streakDays             Int       @default(0)
+  lastPracticeAt         DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Resume {
+  id               String       @id @default(uuid())
+  userId           String
+  originalFileName String
+  storageKey       String
+  mimeType         String
+  fileSize         Int
+  extractedText    String?
+  analysis         Json?
+  status           ResumeStatus @default(UPLOADED)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interviews Interview[]
+
+  @@index([userId, createdAt])
+}
+
+model Interview {
+  id                   String          @id @default(uuid())
+  userId               String
+  resumeId             String?
+  title                String
+  jobRole              String
+  interviewType        String
+  experienceLevel      ExperienceLevel @default(INTERMEDIATE)
+  difficulty           Difficulty      @default(INTERMEDIATE)
+  technologies         String[]        @default([])
+  duration             Int             @default(30)
+  totalQuestions       Int             @default(5)
+  interviewMode        InterviewMode   @default(TEXT)
+  useResume            Boolean         @default(false)
+  status               InterviewStatus @default(DRAFT)
+  currentQuestionOrder Int             @default(0)
+  overallScore         Float?
+  startedAt            DateTime?
+  completedAt          DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resume            Resume?             @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  questions         InterviewQuestion[]
+  answers           InterviewAnswer[]
+  codingSubmissions CodingSubmission[]
+  report            InterviewReport?
+
+  @@index([userId, status])
+  @@index([userId, createdAt])
+  @@index([jobRole])
+}
+
+model InterviewQuestion {
+  id               String         @id @default(uuid())
+  interviewId      String
+  question         String
+  category         String
+  difficulty       Difficulty
+  questionType     String         @default("TECHNICAL")
+  expectedConcepts String[]       @default([])
+  order            Int
+  isFollowUp       Boolean        @default(false)
+  status           QuestionStatus @default(ASKED)
+  createdAt        DateTime       @default(now())
+
+  interview Interview        @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  answer    InterviewAnswer?
+
+  @@unique([interviewId, order])
+  @@index([interviewId])
+}
+
+model InterviewAnswer {
+  id          String     @id @default(uuid())
+  questionId  String     @unique
+  interviewId String
+  userId      String
+  answerText  String
+  answerMode  AnswerMode @default(TEXT)
+  submittedAt DateTime   @default(now())
+  createdAt   DateTime   @default(now())
+
+  question   InterviewQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  interview  Interview         @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  evaluation AnswerEvaluation?
+
+  @@index([interviewId])
+  @@index([userId])
+}
+
+model AnswerEvaluation {
+  id                  String   @id @default(uuid())
+  answerId            String   @unique
+  overallScore        Float
+  dimensionScores     Json
+  strengths           String[] @default([])
+  weaknesses          String[] @default([])
+  missingConcepts     String[] @default([])
+  incorrectStatements String[] @default([])
+  suggestions         String[] @default([])
+  improvedAnswer      String
+  followUpSuggestions String[] @default([])
+  createdAt           DateTime @default(now())
+
+  answer InterviewAnswer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+}
+
+model CodingProblem {
+  id                 String     @id @default(uuid())
+  slug               String     @unique
+  title              String
+  description        String
+  difficulty         Difficulty
+  category           String
+  supportedLanguages String[]   @default(["python", "javascript", "java", "cpp"])
+  sampleTestCases    Json
+  hiddenTestCases    Json
+  constraints        String[]   @default([])
+  starterCode        Json
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  submissions CodingSubmission[]
+
+  @@index([difficulty, category])
+}
+
+model CodingSubmission {
+  id              String           @id @default(uuid())
+  userId          String
+  problemId       String
+  interviewId     String?
+  language        String
+  sourceCode      String
+  executionStatus SubmissionStatus @default(PENDING)
+  passedCount     Int              @default(0)
+  totalCount      Int              @default(0)
+  evaluation      Json?
+  submittedAt     DateTime         @default(now())
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem     CodingProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  interview   Interview?    @relation(fields: [interviewId], references: [id], onDelete: SetNull)
+  testResults TestResult[]
+
+  @@index([userId, problemId])
+  @@index([interviewId])
+}
+
+model TestResult {
+  id            String   @id @default(uuid())
+  submissionId  String
+  testCaseIndex Int
+  isHidden      Boolean  @default(false)
+  status        String
+  stdout        String?
+  stderr        String?
+  compileOutput String?
+  executionTime Float?
+  memoryUsed    Int?
+  passed        Boolean
+  createdAt     DateTime @default(now())
+
+  submission CodingSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId])
+}
+
+model InterviewReport {
+  id                String   @id @default(uuid())
+  userId            String
+  interviewId       String   @unique
+  overallScore      Float
+  categoryScores    Json
+  strengths         String[] @default([])
+  weaknesses        String[] @default([])
+  missingConcepts   String[] @default([])
+  recommendations   Json
+  recommendedTopics String[] @default([])
+  learningRoadmap   Json
+  summary           String
+  generatedAt       DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  @@index([userId, generatedAt])
+}
