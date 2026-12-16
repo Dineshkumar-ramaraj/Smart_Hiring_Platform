@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { resumeController } from '../controllers/resumeController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { aiRateLimiter } from '../middleware/rateLimitMiddleware.js';
 import { uploadSingleResumePdf } from '../middleware/uploadMiddleware.js';
 import { validateRequest } from '../middleware/validateMiddleware.js';
 import {
@@ -24,6 +25,11 @@ router.put(
   resumeController.replace
 );
 router.delete('/:id', validateRequest(resumeIdParamSchema), resumeController.remove);
-router.post('/:id/analyze', validateRequest(analyzeResumeSchema), resumeController.analyze);
+router.post(
+  '/:id/analyze',
+  aiRateLimiter,
+  validateRequest(analyzeResumeSchema),
+  resumeController.analyze
+);
 
 export default router;

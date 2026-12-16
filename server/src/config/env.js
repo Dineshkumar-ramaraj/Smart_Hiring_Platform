@@ -49,4 +49,15 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+if (parsed.data.NODE_ENV === 'production') {
+  const secretFields = ['JWT_SECRET', 'COOKIE_SECRET', 'AI_INTERNAL_SECRET'];
+  for (const field of secretFields) {
+    const val = parsed.data[field];
+    if (val.length < 32 || val.includes('change_this')) {
+      console.error(`Insecure production configuration for ${field}`);
+      process.exit(1);
+    }
+  }
+}
+
 export const env = parsed.data;

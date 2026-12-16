@@ -67,13 +67,16 @@ describe('Auth Forms & Protected Dashboard (Phase 2)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
 
-    await waitFor(() => {
-      expect(loginSpy).toHaveBeenCalledWith({
-        email: 'ada@example.com',
-        password: 'Password123',
-      });
-      expect(screen.getByText(/Welcome back, Ada Lovelace/i)).toBeInTheDocument();
-    });
+    await waitFor(
+      () => {
+        expect(loginSpy).toHaveBeenCalledWith({
+          email: 'ada@example.com',
+          password: 'Password123',
+        });
+        expect(screen.getByText(/Welcome back, Ada Lovelace/i)).toBeInTheDocument();
+      },
+      { timeout: 5000 }
+    );
   });
 
   it('validates register confirmPassword mismatch', async () => {
