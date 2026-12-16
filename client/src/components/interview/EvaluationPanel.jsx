@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Lightbulb } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Lightbulb, Pause, Play, Square, Volume2 } from 'lucide-react';
 import Button from '../common/Button.jsx';
 
 export default function EvaluationPanel({
@@ -7,6 +7,7 @@ export default function EvaluationPanel({
   onNextQuestion,
   onFinishInterview,
   finishing = false,
+  speechSynthesis = null,
 }) {
   if (!evaluation) return null;
 
@@ -20,6 +21,14 @@ export default function EvaluationPanel({
 
   const dimensions = Object.entries(evaluation.dimensionScores || {});
 
+  function buildFeedbackSpeechText() {
+    const strengthsText = (evaluation.strengths || []).slice(0, 2).join('. ');
+    const improvementsText = (evaluation.suggestions || evaluation.weaknesses || [])
+      .slice(0, 2)
+      .join('. ');
+    return `Your score is ${score} out of 100. Strengths: ${strengthsText || 'None noted'}. Suggestions: ${improvementsText || 'Keep practicing'}.`;
+  }
+
   return (
     <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
@@ -29,9 +38,44 @@ export default function EvaluationPanel({
             Structured feedback based on expected concepts and your response
           </p>
         </div>
-        <span className={`rounded-xl border px-4 py-2 text-lg font-bold ${scoreBadgeClass}`}>
-          {score} / 100
-        </span>
+
+        <div className="flex items-center gap-3">
+          {speechSynthesis?.supported && (
+            <div className="flex items-center gap-1.5">
+              {!speechSynthesis.speaking ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => speechSynthesis.speak(buildFeedbackSpeechText())}
+                >
+                  <Volume2 className="h-4 w-4 text-indigo-600" />
+                  <span>Listen to Feedback</span>
+                </Button>
+              ) : (
+                <>
+                  {speechSynthesis.paused ? (
+                    <Button variant="secondary" onClick={speechSynthesis.resume}>
+                      <Play className="h-4 w-4 text-indigo-600" />
+                      <span>Resume</span>
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" onClick={speechSynthesis.pause}>
+                      <Pause className="h-4 w-4 text-indigo-600" />
+                      <span>Pause</span>
+                    </Button>
+                  )}
+                  <Button variant="secondary" onClick={speechSynthesis.stop}>
+                    <Square className="h-4 w-4 text-rose-600" />
+                    <span>Stop</span>
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+
+          <span className={`rounded-xl border px-4 py-2 text-lg font-bold ${scoreBadgeClass}`}>
+            {score} / 100
+          </span>
+        </div>
       </div>
 
       {dimensions.length > 0 && (

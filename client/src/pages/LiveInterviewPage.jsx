@@ -4,10 +4,13 @@ import { Award, CheckCircle2, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { interviewApi } from '../api/interviewApi.js';
 import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
+import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis.js';
+import { useSpeechRecognition } from '../hooks/useSpeechRecognition.js';
 import InterviewFocusLayout from '../layouts/InterviewFocusLayout.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import Button from '../components/common/Button.jsx';
 import QuestionCard from '../components/interview/QuestionCard.jsx';
+import VoiceControls from '../components/interview/VoiceControls.jsx';
 import AnswerEditor from '../components/interview/AnswerEditor.jsx';
 import EvaluationPanel from '../components/interview/EvaluationPanel.jsx';
 
@@ -15,6 +18,13 @@ export default function LiveInterviewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const streamAbortRef = useRef(null);
+
+  const speechSynthesis = useSpeechSynthesis();
+  const speechRecognition = useSpeechRecognition();
+  const speechSynthesisRef = useRef(speechSynthesis);
+  const speechRecognitionRef = useRef(speechRecognition);
+  speechSynthesisRef.current = speechSynthesis;
+  speechRecognitionRef.current = speechRecognition;
 
   const [interview, setInterview] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -24,12 +34,16 @@ export default function LiveInterviewPage() {
   const [streamedText, setStreamedText] = useState('');
   const [activeQuestion, setActiveQuestion] = useState(null);
   const [answerText, setAnswerText] = useState('');
+  const [usedVoiceInput, setUsedVoiceInput] = useState(false);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
   const [latestEvaluation, setLatestEvaluation] = useState(null);
   const [finishing, setFinishing] = useState(false);
 
-  const requestNextQuestion = useCallback(async (interviewId) => {
+  const requestNextQuestion = useCallback(async (interviewId, interviewMode = 'TEXT') => {
     streamAbortRef.current?.abort();
+    speechSynthesisRef.current.stop();
+    speechRecognitionRef.current.stopListening();
+
     const controller = new AbortController();
     streamAbortRef.current = controller;
 
@@ -37,6 +51,7 @@ export default function LiveInterviewPage() {
     setStreamedText('');
     setLatestEvaluation(null);
     setAnswerText('');
+    setUsedVoiceInput(false);
 
     try {
       await interviewApi.streamNextQuestion(interviewId, {
@@ -46,8 +61,16 @@ export default function LiveInterviewPage() {
         },
         onComplete: (result) => {
           setActiveQuestion(result.question);
-          setStreamedText(result.question?.question || '');
+          const fullQuestionText = result.question?.question || '';
+          setStreamedText(fullQuestionText);
           setStreaming(false);
+          if (
+            interviewMode === 'VOICE' &&
+            speechSynthesisRef.current.supported &&
+            fullQuestionText
+          ) {
+            speechSynthesisRef.current.speak(fullQuestionText);
+          }
         },
         onError: (msg) => {
           setStreaming(false);
@@ -80,7 +103,7 @@ export default function LiveInterviewPage() {
         setActiveQuestion(unanswered);
         setStreamedText(unanswered.question);
       } else if ((data.questions?.length || 0) < data.totalQuestions) {
-        await requestNextQuestion(data.id);
+        await requestNextQuestion(data.id, data.interviewMode);
       } else {
         const lastQuestion = data.questions[data.questions.length - 1];
         setActiveQuestion(lastQuestion);
@@ -99,14 +122,22 @@ export default function LiveInterviewPage() {
     return () => streamAbortRef.current?.abort();
   }, [loadInterview]);
 
+  function handleTranscriptFinalized(transcriptChunk) {
+    setUsedVoiceInput(true);
+    setAnswerText((prev) => (prev.trim() ? `${prev.trim()} ${transcriptChunk}` : transcriptChunk));
+  }
+
   async function handleAnswerSubmit(cleanAnswer) {
     if (!activeQuestion) return;
+    speechRecognition.stopListening();
+    speechSynthesis.stop();
+
     setSubmittingAnswer(true);
     try {
       const res = await interviewApi.submitAnswer(id, {
         questionId: activeQuestion.id,
         answerText: cleanAnswer,
-        answerMode: 'TEXT',
+        answerMode: usedVoiceInput ? 'VOICE' : 'TEXT',
       });
       const evaluation = res.data?.evaluation;
       setLatestEvaluation(evaluation);
@@ -134,6 +165,8 @@ export default function LiveInterviewPage() {
   }
 
   async function handleFinishInterview() {
+    speechSynthesis.stop();
+    speechRecognition.stopListening();
     setFinishing(true);
     try {
       const res = await interviewApi.finish(id);
@@ -148,6 +181,8 @@ export default function LiveInterviewPage() {
 
   async function handleSaveAndExit() {
     streamAbortRef.current?.abort();
+    speechSynthesis.stop();
+    speechRecognition.stopListening();
     if (interview && interview.status !== 'COMPLETED') {
       try {
         await interviewApi.pause(id);
@@ -251,20 +286,31 @@ export default function LiveInterviewPage() {
           />
 
           {!latestEvaluation ? (
-            <AnswerEditor
-              value={answerText}
-              onChange={setAnswerText}
-              onSubmit={handleAnswerSubmit}
-              submitting={submittingAnswer}
-              disabled={streaming || !activeQuestion}
-            />
+            <>
+              <VoiceControls
+                questionText={streamedText}
+                speechSynthesis={speechSynthesis}
+                speechRecognition={speechRecognition}
+                onTranscriptFinalized={handleTranscriptFinalized}
+                disabled={streaming || !activeQuestion}
+              />
+
+              <AnswerEditor
+                value={answerText}
+                onChange={setAnswerText}
+                onSubmit={handleAnswerSubmit}
+                submitting={submittingAnswer}
+                disabled={streaming || !activeQuestion}
+              />
+            </>
           ) : (
             <EvaluationPanel
               evaluation={latestEvaluation}
               hasMoreQuestions={hasMoreQuestions}
-              onNextQuestion={() => requestNextQuestion(id)}
+              onNextQuestion={() => requestNextQuestion(id, interview?.interviewMode)}
               onFinishInterview={handleFinishInterview}
               finishing={finishing}
+              speechSynthesis={speechSynthesis}
             />
           )}
         </div>
