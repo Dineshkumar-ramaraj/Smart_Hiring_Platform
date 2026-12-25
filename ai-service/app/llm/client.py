@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 from app.config import Settings, get_settings
 from app.llm.base import BaseProvider
+from app.llm.providers.gemini_provider import GeminiProvider
 from app.llm.providers.mock_provider import MockProvider
 from app.llm.providers.openai_provider import OpenAIProvider
 
@@ -25,9 +26,17 @@ class LLMClient:
     def _build_provider(settings: Settings) -> BaseProvider:
         provider_name = settings.llm_provider.lower().strip()
         if provider_name == "mock":
+            logger.warning("Running with LLM_PROVIDER=mock (intended for automated tests only)")
             return MockProvider(model=settings.llm_model)
         if provider_name == "openai":
             return OpenAIProvider(
+                api_key=settings.llm_api_key,
+                model=settings.llm_model,
+                timeout=settings.llm_timeout,
+                base_url=settings.llm_base_url,
+            )
+        if provider_name == "gemini":
+            return GeminiProvider(
                 api_key=settings.llm_api_key,
                 model=settings.llm_model,
                 timeout=settings.llm_timeout,

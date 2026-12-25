@@ -87,6 +87,25 @@ export const codingRepository = {
     });
   },
 
+  async createProblem(data) {
+    return prisma.codingProblem.create({
+      data,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        difficulty: true,
+        category: true,
+        supportedLanguages: true,
+        sampleTestCases: true,
+        constraints: true,
+        starterCode: true,
+        createdAt: true,
+      },
+    });
+  },
+
   async createSubmissionWithResults({
     userId,
     problemId,

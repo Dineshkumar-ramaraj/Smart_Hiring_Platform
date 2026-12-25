@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
 import { codingRepository } from '../repositories/postgres/codingRepository.js';
 import { aiLogRepository } from '../repositories/mongo/aiLogRepository.js';
 import { executeTestCaseWithJudge0 } from '../integrations/judge0/judge0Client.js';
-import { reviewCodeWithAi } from '../integrations/ai/aiClient.js';
+import {
+  generateCodingProblemWithAi,
+  reviewCodeWithAi,
+} from '../integrations/ai/aiClient.js';
 import { AppError } from '../utils/AppError.js';
 
 function determineOverallStatus(results) {
@@ -88,6 +92,45 @@ export const codingService = {
       throw new AppError('Coding problem not found', 404);
     }
     return problem;
+  },
+
+  async generateProblem({ userId, topic, difficulty }) {
+    const existing = await codingRepository.listProblems({ page: 1, limit: 20 });
+    const existingTitles = (existing.items || []).map((p) => p.title);
+
+    const startedAt = Date.now();
+    const aiRes = await generateCodingProblemWithAi({
+      topic,
+      difficulty,
+      existing_titles: existingTitles,
+    });
+
+    const p = aiRes.problem;
+    const uniqueSlug = `${p.slug}-${crypto.randomUUID().slice(0, 6)}`;
+    const created = await codingRepository.createProblem({
+      slug: uniqueSlug,
+      title: p.title,
+      description: p.description,
+      difficulty: p.difficulty,
+      category: p.category,
+      supportedLanguages: Object.keys(p.starter_code),
+      sampleTestCases: p.sample_test_cases,
+      hiddenTestCases: p.hidden_test_cases,
+      constraints: p.constraints,
+      starterCode: p.starter_code,
+    });
+
+    await aiLogRepository.recordInteraction({
+      userId,
+      taskType: 'CODE_REVIEW',
+      provider: aiRes.metadata.provider,
+      model: aiRes.metadata.model,
+      promptVersion: aiRes.metadata.prompt_version,
+      processingTimeMs: Date.now() - startedAt,
+      status: 'SUCCESS',
+    });
+
+    return created;
   },
 
   async runSampleTests({ problemId, language, sourceCode }) {

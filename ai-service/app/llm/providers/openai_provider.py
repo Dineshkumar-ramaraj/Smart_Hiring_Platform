@@ -6,15 +6,25 @@ from app.llm.base import BaseProvider
 
 
 class OpenAIProvider(BaseProvider):
-    """OpenAI provider implementing structured JSON and token streaming."""
+    """OpenAI and OpenAI-compatible provider (OpenAI, Groq, OpenRouter, Ollama)."""
 
     provider_name = "openai"
 
-    def __init__(self, api_key: str, model: str, timeout: float = 30.0) -> None:
-        if not api_key:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        timeout: float = 30.0,
+        base_url: str | None = None,
+    ) -> None:
+        if not api_key and not base_url:
             raise ValueError("LLM_API_KEY is required when LLM_PROVIDER=openai")
         self.model = model
-        self.client = AsyncOpenAI(api_key=api_key, timeout=timeout)
+        self.client = AsyncOpenAI(
+            api_key=api_key or "local-key",
+            base_url=base_url or None,
+            timeout=timeout,
+        )
 
     async def generate_json(
         self,

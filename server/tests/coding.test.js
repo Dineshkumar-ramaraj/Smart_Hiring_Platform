@@ -67,6 +67,20 @@ vi.mock('../src/integrations/judge0/judge0Client.js', () => ({
 
 vi.mock('../src/integrations/ai/aiClient.js', () => ({
   checkAiServiceHealth: vi.fn().mockResolvedValue({ status: 'up' }),
+  generateCodingProblemWithAi: vi.fn(async ({ topic, difficulty }) => ({
+    problem: {
+      title: `${topic} AI Challenge`,
+      slug: 'sliding-window-ai-challenge',
+      description: 'Find the maximum sum subarray of length K.',
+      difficulty,
+      category: topic,
+      constraints: ['1 <= K <= N <= 10^5'],
+      sample_test_cases: [{ input: '5 3\n2 1 5 1 3', expectedOutput: '9' }],
+      hidden_test_cases: [{ input: '3 1\n-5 -2 -9', expectedOutput: '-2' }],
+      starter_code: { python: 'print(9)', javascript: 'console.log(9)' },
+    },
+    metadata: { provider: 'openai', model: 'gpt-4o-mini', prompt_version: 'code-gen-problem-v1.0' },
+  })),
   reviewCodeWithAi: vi.fn(async () => ({
     review: {
       code_quality_score: 92,
@@ -102,6 +116,10 @@ vi.mock('../src/repositories/postgres/codingRepository.js', () => ({
       return publicProblem;
     }),
     findProblemWithAllTestsById: vi.fn(async (id) => (id === PROBLEM_ID ? fullProblem : null)),
+    createProblem: vi.fn(async (data) => {
+      const { hiddenTestCases: _h, ...publicCreated } = data;
+      return { id: PROBLEM_ID, ...publicCreated, createdAt: new Date().toISOString() };
+    }),
     createSubmissionWithResults: vi.fn(async (data) => {
       storedSubmission = {
         id: SUBMISSION_ID,
@@ -204,5 +222,16 @@ describe('Coding Practice & Judge0 API (Phase 7)', () => {
     expect(hiddenResult).toBeDefined();
     expect(hiddenResult.stdout).toBeNull();
     expect(hiddenResult.stderr).toBeNull();
+  });
+
+  it('generates a custom AI coding problem and hides hiddenTestCases from response', async () => {
+    const res = await request(app)
+      .post('/api/code/problems/generate')
+      .set('Cookie', authCookie)
+      .send({ topic: 'Sliding Window', difficulty: 'INTERMEDIATE' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.problem.title).toBe('Sliding Window AI Challenge');
+    expect(res.body.data.problem.hiddenTestCases).toBeUndefined();
   });
 });

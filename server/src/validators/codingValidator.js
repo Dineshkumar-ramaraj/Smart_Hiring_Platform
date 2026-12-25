@@ -34,3 +34,10 @@ export const executeCodeSchema = {
     interviewId: z.string().uuid().nullable().optional(),
   }),
 };
+
+export const generateProblemSchema = {
+  body: z.object({
+    topic: z.string().trim().min(2, 'Topic must be at least 2 characters').max(80),
+    difficulty: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED']).default('INTERMEDIATE'),
+  }),
+};

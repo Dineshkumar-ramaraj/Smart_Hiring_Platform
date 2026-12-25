@@ -152,6 +152,29 @@ const reportGenerateResponseSchema = z.object({
   }),
 });
 
+const generateProblemResponseSchema = z.object({
+  problem: z.object({
+    title: z.string().min(3),
+    slug: z.string().min(3),
+    description: z.string().min(10),
+    difficulty: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED']),
+    category: z.string().min(1),
+    constraints: z.array(z.string()).default([]),
+    sample_test_cases: z.array(
+      z.object({ input: z.string(), expectedOutput: z.string() })
+    ),
+    hidden_test_cases: z.array(
+      z.object({ input: z.string(), expectedOutput: z.string() })
+    ),
+    starter_code: z.record(z.string(), z.string()),
+  }),
+  metadata: z.object({
+    provider: z.string(),
+    model: z.string(),
+    prompt_version: z.string(),
+  }),
+});
+
 export async function checkAiServiceHealth() {
   try {
     const response = await aiHttpClient.get('/health', { timeout: 3000 });
@@ -309,6 +332,24 @@ export async function generateReportWithAi(payload) {
     }
     throw new AppError(
       error.response?.data?.detail || 'AI report generation service is unavailable',
+      502
+    );
+  }
+}
+
+export async function generateCodingProblemWithAi(payload) {
+  try {
+    const response = await aiHttpClient.post('/ai/code/generate-problem', payload);
+    return generateProblemResponseSchema.parse(response.data);
+  } catch (error) {
+    if (error.name === 'ZodError') {
+      throw new AppError('AI service returned an invalid coding problem payload', 502);
+    }
+    if (error.code === 'ECONNABORTED') {
+      throw new AppError('AI service timed out while generating coding problem', 504);
+    }
+    throw new AppError(
+      error.response?.data?.detail || 'AI coding problem generator is unavailable',
       502
     );
   }

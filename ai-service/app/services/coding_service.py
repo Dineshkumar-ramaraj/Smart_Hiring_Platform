@@ -5,10 +5,18 @@ from app.prompts.coding.review_prompt import (
     PROMPT_VERSION,
     build_code_review_user_prompt,
 )
+from app.prompts.coding.generate_problem_prompt import (
+    GENERATE_PROBLEM_SYSTEM_PROMPT,
+    PROMPT_VERSION as GEN_PROMPT_VERSION,
+    build_generate_problem_user_prompt,
+)
 from app.schemas.coding import (
     CodeReviewData,
     CodeReviewRequest,
     CodeReviewResponse,
+    GenerateProblemRequest,
+    GenerateProblemResponse,
+    GeneratedProblemData,
 )
 from app.schemas.interview import AIMetadata
 
@@ -42,5 +50,28 @@ class CodingAIService:
                 provider=self.llm_client.provider.provider_name,
                 model=self.llm_client.settings.llm_model,
                 prompt_version=PROMPT_VERSION,
+            ),
+        )
+
+    async def generate_problem(
+        self, payload: GenerateProblemRequest
+    ) -> GenerateProblemResponse:
+        user_prompt = build_generate_problem_user_prompt(
+            topic=sanitize_untrusted_text(payload.topic, max_length=80),
+            difficulty=payload.difficulty,
+            existing_titles=payload.existing_titles[:20],
+        )
+        raw = await self.llm_client.generate_json(
+            system_prompt=GENERATE_PROBLEM_SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            temperature=0.5,
+        )
+        validated = GeneratedProblemData.model_validate(raw)
+        return GenerateProblemResponse(
+            problem=validated,
+            metadata=AIMetadata(
+                provider=self.llm_client.provider.provider_name,
+                model=self.llm_client.settings.llm_model,
+                prompt_version=GEN_PROMPT_VERSION,
             ),
         )

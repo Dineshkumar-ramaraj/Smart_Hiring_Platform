@@ -11,6 +11,11 @@ export const codingApi = {
     return response.data;
   },
 
+  async generateProblem(payload) {
+    const response = await http.post('/code/problems/generate', payload);
+    return response.data;
+  },
+
   async runCode(payload) {
     const response = await http.post('/code/run', payload);
     return response.data;

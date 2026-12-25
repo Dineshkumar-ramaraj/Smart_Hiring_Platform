@@ -26,6 +26,22 @@ export const codingController = {
     }
   },
 
+  async generateProblem(req, res, next) {
+    try {
+      const problem = await codingService.generateProblem({
+        userId: req.user.id,
+        ...req.body,
+      });
+      return sendSuccess(res, {
+        statusCode: 201,
+        message: 'AI coding problem generated',
+        data: { problem },
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
   async runCode(req, res, next) {
     try {
       const execution = await codingService.runSampleTests(req.body);

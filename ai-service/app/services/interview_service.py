@@ -1,4 +1,3 @@
-import asyncio
 import json
 from collections.abc import AsyncIterator
 from app.core.sanitization import sanitize_untrusted_text
@@ -9,6 +8,7 @@ from app.prompts.interview.evaluation_prompt import (
     build_evaluation_user_prompt,
 )
 from app.prompts.interview.question_prompt import (
+    INTERVIEW_QUESTION_STREAM_SYSTEM_PROMPT,
     INTERVIEW_QUESTION_SYSTEM_PROMPT,
     PROMPT_VERSION as QUESTION_PROMPT_VERSION,
     build_question_user_prompt,
@@ -23,14 +23,14 @@ from app.schemas.interview import (
     InterviewQuestionResponse,
 )
 
+STREAM_METADATA_DELIMITER = "---METADATA---"
+
 
 class InterviewAIService:
     def __init__(self, llm_client: LLMClient | None = None) -> None:
         self.llm_client = llm_client or LLMClient()
 
-    async def generate_question(
-        self, payload: InterviewQuestionRequest
-    ) -> InterviewQuestionResponse:
+    def _build_question_prompt(self, payload: InterviewQuestionRequest) -> str:
         clean_resume = (
             sanitize_untrusted_text(payload.resume_context, max_length=6000)
             if payload.resume_context
@@ -45,7 +45,7 @@ class InterviewAIService:
             for item in payload.previous_answers[-4:]
         ]
 
-        user_prompt = build_question_user_prompt(
+        return build_question_user_prompt(
             job_role=sanitize_untrusted_text(payload.job_role, max_length=120),
             interview_type=sanitize_untrusted_text(payload.interview_type, max_length=100),
             difficulty=payload.difficulty,
@@ -57,6 +57,10 @@ class InterviewAIService:
             total_questions=payload.total_questions,
         )
 
+    async def generate_question(
+        self, payload: InterviewQuestionRequest
+    ) -> InterviewQuestionResponse:
+        user_prompt = self._build_question_prompt(payload)
         raw = await self.llm_client.generate_json(
             system_prompt=INTERVIEW_QUESTION_SYSTEM_PROMPT,
             user_prompt=user_prompt,
@@ -76,14 +80,73 @@ class InterviewAIService:
     async def stream_question_sse(
         self, payload: InterviewQuestionRequest
     ) -> AsyncIterator[str]:
-        try:
-            result = await self.generate_question(payload)
-            words = result.question_data.question.split(" ")
-            for idx, word in enumerate(words):
-                token = word if idx == len(words) - 1 else f"{word} "
-                yield f"event: token\ndata: {json.dumps({'token': token})}\n\n"
-                await asyncio.sleep(0.015)
+        """Stream live LLM tokens in real time, splitting question text from trailing metadata."""
+        user_prompt = self._build_question_prompt(payload)
+        hold_size = len(STREAM_METADATA_DELIMITER) + 2
+        buffer = ""
+        question_parts: list[str] = []
+        metadata_buffer = ""
+        in_metadata = False
 
+        try:
+            async for chunk in self.llm_client.stream_text(
+                system_prompt=INTERVIEW_QUESTION_STREAM_SYSTEM_PROMPT,
+                user_prompt=user_prompt,
+                temperature=0.4,
+            ):
+                if in_metadata:
+                    metadata_buffer += chunk
+                    continue
+
+                buffer += chunk
+                if STREAM_METADATA_DELIMITER in buffer:
+                    q_part, m_part = buffer.split(STREAM_METADATA_DELIMITER, 1)
+                    if q_part:
+                        question_parts.append(q_part)
+                        yield f"event: token\ndata: {json.dumps({'token': q_part})}\n\n"
+                    metadata_buffer += m_part
+                    buffer = ""
+                    in_metadata = True
+                elif len(buffer) > hold_size:
+                    emit_chunk = buffer[:-hold_size]
+                    buffer = buffer[-hold_size:]
+                    question_parts.append(emit_chunk)
+                    yield f"event: token\ndata: {json.dumps({'token': emit_chunk})}\n\n"
+
+            if not in_metadata and buffer:
+                question_parts.append(buffer)
+                yield f"event: token\ndata: {json.dumps({'token': buffer})}\n\n"
+
+            question_text = "".join(question_parts).strip()
+            if not question_text:
+                raise ValueError("LLM stream produced an empty question")
+
+            parsed_meta: dict = {}
+            raw_meta = metadata_buffer.strip()
+            if raw_meta:
+                raw_meta = raw_meta.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+                try:
+                    parsed_meta = json.loads(raw_meta)
+                except json.JSONDecodeError:
+                    parsed_meta = {}
+
+            question_data = InterviewQuestionData(
+                question=question_text,
+                category=str(parsed_meta.get("category") or payload.interview_type),
+                difficulty=parsed_meta.get("difficulty") or payload.difficulty,
+                expected_concepts=parsed_meta.get("expected_concepts") or [],
+                question_type=str(parsed_meta.get("question_type") or "TECHNICAL"),
+                is_follow_up=bool(parsed_meta.get("is_follow_up", False)),
+            )
+
+            result = InterviewQuestionResponse(
+                question_data=question_data,
+                metadata=AIMetadata(
+                    provider=self.llm_client.provider.provider_name,
+                    model=self.llm_client.settings.llm_model,
+                    prompt_version=QUESTION_PROMPT_VERSION,
+                ),
+            )
             yield f"event: complete\ndata: {result.model_dump_json()}\n\n"
         except Exception as exc:  # noqa: BLE001
             yield f"event: error\ndata: {json.dumps({'message': str(exc)})}\n\n"

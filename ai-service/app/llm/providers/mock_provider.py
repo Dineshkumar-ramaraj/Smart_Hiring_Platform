@@ -29,6 +29,8 @@ class MockProvider(BaseProvider):
             return self._mock_code_review(user_prompt)
         if "report_generate_schema" in system_prompt:
             return self._mock_report(user_prompt)
+        if "code_generate_problem_schema" in system_prompt:
+            return self._mock_generate_problem(user_prompt)
 
         return {
             "provider": self.provider_name,
@@ -360,13 +362,61 @@ class MockProvider(BaseProvider):
             ),
         }
 
+    def _mock_generate_problem(self, user_prompt: str) -> dict[str, Any]:
+        topic_match = re.search(r"Topic / Category:\s*(.+)", user_prompt)
+        diff_match = re.search(r"Difficulty:\s*(\w+)", user_prompt)
+        topic = topic_match.group(1).strip() if topic_match else "Sliding Window"
+        difficulty = diff_match.group(1).strip() if diff_match else "INTERMEDIATE"
+        slug = re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-") or "ai-challenge"
+
+        return {
+            "title": f"{topic} Sum Challenge",
+            "slug": f"{slug}-sum-challenge",
+            "description": (
+                f"Given N integers and window size K for {topic}, read N and K from the first line "
+                "and N integers from the second line, then print the maximum sum of any K consecutive elements."
+            ),
+            "difficulty": difficulty,
+            "category": topic,
+            "constraints": ["1 <= K <= N <= 10^5"],
+            "sample_test_cases": [
+                {"input": "5 3\n2 1 5 1 3", "expectedOutput": "9"},
+                {"input": "4 2\n1 4 2 10", "expectedOutput": "12"},
+            ],
+            "hidden_test_cases": [
+                {"input": "3 1\n-5 -2 -9", "expectedOutput": "-2"},
+                {"input": "6 3\n1 2 3 4 5 6", "expectedOutput": "15"},
+            ],
+            "starter_code": {
+                "python": "import sys\ndata = list(map(int, sys.stdin.read().split()))\n# Print maximum sum of K consecutive elements\n",
+                "javascript": "const fs = require('fs');\nconst data = fs.readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number);\n",
+                "java": "import java.util.*;\npublic class Main { public static void main(String[] args) {} }\n",
+                "cpp": "#include <iostream>\nusing namespace std;\nint main() { return 0; }\n",
+            },
+        }
+
     async def stream_text(
         self,
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.4,
     ) -> AsyncIterator[str]:
+        if "INTERVIEW_QUESTION_STREAM" in system_prompt or "---METADATA---" in system_prompt:
+            q = self._mock_question(user_prompt)
+            question = q["question"]
+            meta = {
+                "category": q["category"],
+                "difficulty": q["difficulty"],
+                "expected_concepts": q["expected_concepts"],
+                "question_type": q["question_type"],
+                "is_follow_up": q["is_follow_up"],
+            }
+            import json as _json
+            for word in question.split(" "):
+                yield f"{word} "
+            yield f"\n---METADATA---\n{_json.dumps(meta)}"
+            return
+
         sample = "Explain how you would design a scalable API gateway with rate limiting."
         for word in sample.split(" "):
-            await asyncio.sleep(0.01)
             yield f"{word} "

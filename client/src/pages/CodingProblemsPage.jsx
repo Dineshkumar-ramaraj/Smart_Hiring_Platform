@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Code2, Search } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Code2, Search, Sparkles } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { codingApi } from '../api/codingApi.js';
 import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
+import Button from '../components/common/Button.jsx';
 
 const DIFFICULTY_BADGE = {
   BEGINNER: 'bg-emerald-50 text-emerald-700',
@@ -14,10 +15,15 @@ const DIFFICULTY_BADGE = {
 };
 
 export default function CodingProblemsPage() {
+  const navigate = useNavigate();
   const [problems, setProblems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState('');
+
+  const [genTopic, setGenTopic] = useState('');
+  const [genDifficulty, setGenDifficulty] = useState('INTERMEDIATE');
+  const [generating, setGenerating] = useState(false);
 
   const loadProblems = useCallback(async () => {
     setLoading(true);
@@ -37,6 +43,32 @@ export default function CodingProblemsPage() {
   useEffect(() => {
     loadProblems();
   }, [loadProblems]);
+
+  async function handleGenerateProblem(e) {
+    e.preventDefault();
+    if (!genTopic.trim()) {
+      toast.error('Enter a topic to generate a challenge');
+      return;
+    }
+    setGenerating(true);
+    try {
+      const res = await codingApi.generateProblem({
+        topic: genTopic.trim(),
+        difficulty: genDifficulty,
+      });
+      const created = res.data?.problem;
+      toast.success('AI coding challenge generated!');
+      if (created?.id) {
+        navigate(`/coding/${created.id}`);
+      } else {
+        await loadProblems();
+      }
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error, 'Unable to generate coding challenge'));
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -74,6 +106,37 @@ export default function CodingProblemsPage() {
             </select>
           </div>
         </div>
+
+        <form
+          onSubmit={handleGenerateProblem}
+          className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-800">
+            <Sparkles className="h-4 w-4" />
+            <span>Generate Custom AI Challenge:</span>
+          </div>
+          <input
+            type="text"
+            value={genTopic}
+            onChange={(e) => setGenTopic(e.target.value)}
+            placeholder="Topic (e.g. Sliding Window, Graphs, Binary Search)"
+            className="min-w-[240px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500"
+          />
+          <select
+            aria-label="Generated challenge difficulty"
+            value={genDifficulty}
+            onChange={(e) => setGenDifficulty(e.target.value)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-indigo-500"
+          >
+            <option value="BEGINNER">Beginner</option>
+            <option value="INTERMEDIATE">Intermediate</option>
+            <option value="ADVANCED">Advanced</option>
+          </select>
+          <Button type="submit" loading={generating}>
+            <Sparkles className="h-4 w-4" />
+            <span>Generate Problem</span>
+          </Button>
+        </form>
       </section>
 
       {loading ? (
@@ -82,7 +145,7 @@ export default function CodingProblemsPage() {
         <EmptyState
           icon={Code2}
           title="No coding problems match your filter"
-          description="Clear your search or difficulty filter to explore available coding challenges."
+          description="Clear your search or generate a fresh AI challenge above."
         />
       ) : (
         <section className="grid gap-4 sm:grid-cols-2">

@@ -38,6 +38,7 @@ export default function LiveInterviewPage() {
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
   const [latestEvaluation, setLatestEvaluation] = useState(null);
   const [finishing, setFinishing] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState(null);
 
   const requestNextQuestion = useCallback(async (interviewId, interviewMode = 'TEXT') => {
     streamAbortRef.current?.abort();
@@ -121,6 +122,28 @@ export default function LiveInterviewPage() {
     loadInterview();
     return () => streamAbortRef.current?.abort();
   }, [loadInterview]);
+
+  useEffect(() => {
+    if (!interview || interview.status === 'COMPLETED') {
+      setRemainingSeconds(null);
+      return undefined;
+    }
+
+    const durationMinutes = Number(interview.duration || 30);
+    const startMs = interview.startedAt
+      ? new Date(interview.startedAt).getTime()
+      : Date.now();
+    const endMs = startMs + durationMinutes * 60 * 1000;
+
+    const updateTimer = () => {
+      const secs = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+      setRemainingSeconds(secs);
+    };
+
+    updateTimer();
+    const intervalId = setInterval(updateTimer, 1000);
+    return () => clearInterval(intervalId);
+  }, [interview]);
 
   function handleTranscriptFinalized(transcriptChunk) {
     setUsedVoiceInput(true);
@@ -219,11 +242,18 @@ export default function LiveInterviewPage() {
   const totalQuestions = interview?.totalQuestions || 5;
   const currentNumber = activeQuestion?.order || Math.min(answeredCount + 1, totalQuestions);
   const hasMoreQuestions = currentNumber < totalQuestions;
+  const formattedTimer =
+    remainingSeconds !== null
+      ? `${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(
+          remainingSeconds % 60
+        ).padStart(2, '0')}`
+      : null;
 
   return (
     <InterviewFocusLayout
       title={interview?.title}
       progressText={`${interview?.jobRole} · ${answeredCount} of ${totalQuestions} answered`}
+      timerText={formattedTimer}
       onSaveAndExit={handleSaveAndExit}
     >
       {interview?.status === 'COMPLETED' ? (

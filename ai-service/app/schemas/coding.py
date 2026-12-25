@@ -33,3 +33,31 @@ class CodeReviewData(BaseModel):
 class CodeReviewResponse(BaseModel):
     review: CodeReviewData
     metadata: AIMetadata
+
+
+class CodingTestCase(BaseModel):
+    input: str
+    expectedOutput: str
+
+
+class GenerateProblemRequest(BaseModel):
+    topic: str = Field(..., min_length=2, max_length=80)
+    difficulty: str = Field(default="INTERMEDIATE")
+    existing_titles: list[str] = Field(default_factory=list)
+
+
+class GeneratedProblemData(BaseModel):
+    title: str = Field(..., min_length=3)
+    slug: str = Field(..., min_length=3)
+    description: str = Field(..., min_length=20)
+    difficulty: str
+    category: str
+    constraints: list[str] = Field(default_factory=list)
+    sample_test_cases: list[CodingTestCase] = Field(..., min_length=1)
+    hidden_test_cases: list[CodingTestCase] = Field(..., min_length=1)
+    starter_code: dict[str, str]
+
+
+class GenerateProblemResponse(BaseModel):
+    problem: GeneratedProblemData
+    metadata: AIMetadata
