@@ -3,8 +3,7 @@ import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { Mic, MicOff, Pause, Play, Square, Volume2 } from 'lucide-react';
-import Button from '../common/Button.jsx';
+import { Mic } from 'lucide-react';
 
 export default function VoiceControls({
   questionText,
@@ -13,23 +12,13 @@ export default function VoiceControls({
   onTranscriptFinalized,
   disabled = false,
 }) {
-  const {
-    supported: ttsSupported,
-    speaking,
-    paused,
-    speak,
-    pause,
-    resume,
-    stop,
-  } = speechSynthesis;
+  const { supported: ttsSupported, speaking } = speechSynthesis;
 
   const {
     supported: sttSupported,
     listening,
     interimTranscript,
     error: sttError,
-    startListening,
-    stopListening,
   } = speechRecognition;
 
   return (
@@ -37,35 +26,12 @@ export default function VoiceControls({
       <Stack direction="row" flexWrap="wrap" justifyContent="space-between" alignItems="center" gap={1.5}>
         <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
           {ttsSupported ? (
-            !speaking ? (
-              <Button
-                variant="secondary"
-                size="small"
-                disabled={disabled || !questionText}
-                onClick={() => speak(questionText)}
-              >
-                <Volume2 size={15} />
-                <span>Play Question</span>
-              </Button>
-            ) : (
-              <>
-                {paused ? (
-                  <Button variant="secondary" size="small" onClick={resume}>
-                    <Play size={15} />
-                    <span>Resume Playback</span>
-                  </Button>
-                ) : (
-                  <Button variant="secondary" size="small" onClick={pause}>
-                    <Pause size={15} />
-                    <span>Pause Playback</span>
-                  </Button>
-                )}
-                <Button variant="secondary" size="small" onClick={stop}>
-                  <Square size={15} />
-                  <span>Stop Playback</span>
-                </Button>
-              </>
-            )
+            <Chip
+              size="small"
+              variant="outlined"
+              color={speaking ? 'primary' : 'default'}
+              label={speaking ? 'AI interviewer speaking' : 'Question ready'}
+            />
           ) : (
             <Typography variant="caption" color="text.secondary">
               Audio playback is unavailable in this browser; text mode active.
@@ -75,22 +41,13 @@ export default function VoiceControls({
 
         <Stack direction="row" spacing={1} alignItems="center">
           {sttSupported ? (
-            listening ? (
-              <Button variant="danger" size="small" onClick={stopListening}>
-                <MicOff size={15} />
-                <span>Stop Listening</span>
-              </Button>
-            ) : (
-              <Button
-                variant="secondary"
-                size="small"
-                disabled={disabled}
-                onClick={() => startListening(onTranscriptFinalized)}
-              >
-                <Mic size={15} />
-                <span>Speak Answer</span>
-              </Button>
-            )
+            <Chip
+              size="small"
+              color={listening ? 'success' : 'default'}
+              variant={listening ? 'filled' : 'outlined'}
+              icon={<Mic size={14} />}
+              label={listening ? 'Listening — speak now' : 'Microphone is starting'}
+            />
           ) : (
             <Chip size="small" variant="outlined" label="Voice dictation unsupported — type answer below" />
           )}

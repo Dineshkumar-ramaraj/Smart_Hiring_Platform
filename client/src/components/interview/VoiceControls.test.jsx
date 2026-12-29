@@ -47,48 +47,19 @@ describe('Voice Interview Controls & Non-Auto-Submit (Phase 6)', () => {
     ).toBeInTheDocument();
   });
 
-  it('supports play, pause, resume, and stop controls', () => {
-    const speak = vi.fn();
-    const pause = vi.fn();
-    const resume = vi.fn();
-    const stop = vi.fn();
-
-    const { rerender } = render(
+  it('shows automatic question and microphone status without control buttons', () => {
+    render(
       <VoiceControls
         questionText="Explain event loops."
-        speechSynthesis={{ supported: true, speaking: false, paused: false, speak, pause, resume, stop }}
-        speechRecognition={{ supported: false, listening: false, interimTranscript: '', error: null }}
+        speechSynthesis={{ supported: true, speaking: false, paused: false }}
+        speechRecognition={{ supported: true, listening: true, interimTranscript: '', error: null }}
         onTranscriptFinalized={vi.fn()}
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Play Question' }));
-    expect(speak).toHaveBeenCalledWith('Explain event loops.');
-
-    rerender(
-      <VoiceControls
-        questionText="Explain event loops."
-        speechSynthesis={{ supported: true, speaking: true, paused: false, speak, pause, resume, stop }}
-        speechRecognition={{ supported: false, listening: false, interimTranscript: '', error: null }}
-        onTranscriptFinalized={vi.fn()}
-      />
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Pause Playback' }));
-    expect(pause).toHaveBeenCalled();
-
-    rerender(
-      <VoiceControls
-        questionText="Explain event loops."
-        speechSynthesis={{ supported: true, speaking: true, paused: true, speak, pause, resume, stop }}
-        speechRecognition={{ supported: false, listening: false, interimTranscript: '', error: null }}
-        onTranscriptFinalized={vi.fn()}
-      />
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Resume Playback' }));
-    expect(resume).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Stop Playback' }));
-    expect(stop).toHaveBeenCalled();
+    expect(screen.getByText('Question ready')).toBeInTheDocument();
+    expect(screen.getByText('Listening — speak now')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Play Question|Speak Answer/i })).not.toBeInTheDocument();
   });
 
   it('populates editable answer from SpeechRecognition without auto-submitting and handles mic errors', async () => {
@@ -158,7 +129,9 @@ describe('Voice Interview Controls & Non-Auto-Submit (Phase 6)', () => {
       expect(screen.getByText('Explain React reconciliation.')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Speak Answer' }));
+    await waitFor(() => {
+      expect(activeRecognition).toBeDefined();
+    });
 
     act(() => {
       activeRecognition.onresult({
@@ -179,18 +152,13 @@ describe('Voice Interview Controls & Non-Auto-Submit (Phase 6)', () => {
     });
     expect(screen.getByText(/Microphone permission was denied/i)).toBeInTheDocument();
 
-    // User edits recognized text and explicitly submits
-    fireEvent.change(screen.getByLabelText('Your Answer'), {
-      target: { value: 'React compares virtual DOM fibers using keys.' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit Answer' }));
-
+    // 10 seconds of silence triggers automatic submission without a button click
     await waitFor(() => {
       expect(submitSpy).toHaveBeenCalledWith('int-v1', {
         questionId: 'q1',
-        answerText: 'React compares virtual DOM fibers using keys.',
+        answerText: 'React compares virtual DOM fibers',
         answerMode: 'VOICE',
       });
-    });
+    }, { timeout: 12000 });
   });
 });

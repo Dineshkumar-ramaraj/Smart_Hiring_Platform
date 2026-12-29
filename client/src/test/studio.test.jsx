@@ -32,7 +32,7 @@ function makeMockMedia() {
 }
 
 describe('Studio Pre-flight & Theme Components', () => {
-  it('walks through Instructions -> Compatibility -> Camera -> Mic -> Speaker -> Summary -> Lobby -> Join', () => {
+  it('opens the green-room lobby directly and allows joining', () => {
     const onJoin = vi.fn();
     render(
       <AppThemeProvider>
@@ -46,25 +46,6 @@ describe('Studio Pre-flight & Theme Components', () => {
       </AppThemeProvider>
     );
 
-    expect(screen.getByText(/Welcome to DSA Interview/i)).toBeInTheDocument();
-    expect(screen.getByText('25 mins')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    expect(screen.getAllByText('System Compatibility Check').length).toBeGreaterThanOrEqual(1);
-
-    fireEvent.click(screen.getByRole('button', { name: /Continue to Device Check/i }));
-    expect(screen.getByText('Do you see yourself?')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Yes, Next/i }));
-    expect(screen.getByText('Microphone Check')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Next: Speaker Check/i }));
-    expect(screen.getByText('Speaker Check')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Finish Check/i }));
-    expect(screen.getByText(/The following devices are ready!/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByText(/You're all set for the AI interview/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Join Interview' }));

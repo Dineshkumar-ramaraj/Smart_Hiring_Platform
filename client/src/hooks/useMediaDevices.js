@@ -138,6 +138,72 @@ export function useMediaDevices() {
     [supported, stopStream, startMeter, enumerate]
   );
 
+  const requestCamera = useCallback(async (videoId) => {
+    if (!supported) {
+      setMediaError('Camera access is not supported in this browser.');
+      return null;
+    }
+    setMediaError(null);
+    try {
+      const cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: videoId ? { deviceId: { exact: videoId } } : true,
+        audio: false,
+      });
+      const currentAudioTracks = streamRef.current?.getAudioTracks() || [];
+      streamRef.current?.getVideoTracks().forEach((track) => track.stop());
+      const combined = new MediaStream([
+        ...cameraStream.getVideoTracks(),
+        ...currentAudioTracks,
+      ]);
+      streamRef.current = combined;
+      setStream(combined);
+      setCameraEnabled(combined.getVideoTracks().length > 0);
+      await enumerate();
+      return combined;
+    } catch (err) {
+      setMediaError(
+        err?.name === 'NotAllowedError'
+          ? 'Camera permission was denied. Allow camera access in browser settings.'
+          : 'Unable to access the camera.'
+      );
+      return null;
+    }
+  }, [supported, enumerate]);
+
+  const requestMic = useCallback(async (audioId) => {
+    if (!supported) {
+      setMediaError('Microphone access is not supported in this browser.');
+      return null;
+    }
+    setMediaError(null);
+    try {
+      const micStream = await navigator.mediaDevices.getUserMedia({
+        video: false,
+        audio: audioId ? { deviceId: { exact: audioId } } : true,
+      });
+      const currentVideoTracks = streamRef.current?.getVideoTracks() || [];
+      streamRef.current?.getAudioTracks().forEach((track) => track.stop());
+      const combined = new MediaStream([
+        ...currentVideoTracks,
+        ...micStream.getAudioTracks(),
+      ]);
+      streamRef.current = combined;
+      setStream(combined);
+      setHasPermission(true);
+      setMicEnabled(combined.getAudioTracks().length > 0);
+      if (combined.getAudioTracks().length) startMeter(combined);
+      await enumerate();
+      return combined;
+    } catch (err) {
+      setMediaError(
+        err?.name === 'NotAllowedError'
+          ? 'Microphone permission was denied. Allow microphone access in browser settings.'
+          : 'Unable to access the microphone.'
+      );
+      return null;
+    }
+  }, [supported, enumerate, startMeter]);
+
   const toggleCamera = useCallback(() => {
     const active = streamRef.current;
     if (!active) return;
@@ -207,6 +273,8 @@ export function useMediaDevices() {
     mediaError,
     hasPermission,
     startMedia,
+    requestCamera,
+    requestMic,
     stopStream,
     enumerate,
     toggleCamera,

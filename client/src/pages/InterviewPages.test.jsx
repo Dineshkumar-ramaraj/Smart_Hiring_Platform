@@ -4,15 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CreateInterviewPage from './CreateInterviewPage.jsx';
 import LiveInterviewPage from './LiveInterviewPage.jsx';
 import { interviewApi } from '../api/interviewApi.js';
-import { resumeApi } from '../api/resumeApi.js';
 
 describe('Interview Pages (Phase 5)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('validates and creates an interview configuration', async () => {
-    vi.spyOn(resumeApi, 'list').mockResolvedValue({ data: { items: [] } });
+  it('starts a preset interview profile directly', async () => {
     const createSpy = vi.spyOn(interviewApi, 'create').mockResolvedValue({
       data: { interview: { id: 'int-1' } },
     });
@@ -30,24 +28,14 @@ describe('Interview Pages (Phase 5)', () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByLabelText('Interview Title'), {
-      target: { value: 'Full Stack Mock' },
-    });
-    fireEvent.change(screen.getByLabelText('Target Job Role'), {
-      target: { value: 'Full Stack Developer' },
-    });
-    fireEvent.change(screen.getByLabelText('Technologies (comma-separated)'), {
-      target: { value: 'React, Node.js' },
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /Create & Start Interview/i }));
+    expect(screen.getByText('Choose AI Interview Profile')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: /Start Interview/i })[0]);
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: 'Full Stack Mock',
-          jobRole: 'Full Stack Developer',
-          technologies: ['React', 'Node.js'],
+          jobRole: 'Frontend Developer',
+          technologies: ['JavaScript', 'React', 'HTML', 'CSS'],
         })
       );
       expect(startSpy).toHaveBeenCalledWith('int-1');

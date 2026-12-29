@@ -36,7 +36,7 @@ export function useSpeechRecognition() {
   }, []);
 
   const startListening = useCallback(
-    (onFinalTranscript) => {
+    (onFinalTranscript, onSpeechActivity) => {
       if (!SpeechRecognitionCtor) {
         setError('Voice recognition is not supported in this browser. Please use text input.');
         return;
@@ -75,6 +75,9 @@ export function useSpeechRecognition() {
           }
 
           setInterimTranscript(interim.trim());
+          if ((finalChunk.trim() || interim.trim()) && onSpeechActivity) {
+            onSpeechActivity();
+          }
           if (finalChunk.trim() && onFinalTranscript) {
             onFinalTranscript(finalChunk.trim());
           }

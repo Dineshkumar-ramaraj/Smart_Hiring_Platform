@@ -19,7 +19,7 @@ export function useSpeechSynthesis() {
   }, [supported]);
 
   const speak = useCallback(
-    (text) => {
+    (text, onComplete) => {
       if (!supported || !text?.trim()) return;
       window.speechSynthesis.cancel();
 
@@ -33,6 +33,7 @@ export function useSpeechSynthesis() {
       utterance.onend = () => {
         setSpeaking(false);
         setPaused(false);
+        onComplete?.();
       };
       utterance.onerror = () => {
         setSpeaking(false);

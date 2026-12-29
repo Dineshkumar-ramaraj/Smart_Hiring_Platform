@@ -116,6 +116,10 @@ export default function LiveInterviewPage() {
   const [reportPending, setReportPending] = useState(false);
   const [retryingReport, setRetryingReport] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const autoVoiceQuestionRef = useRef(null);
+  const autoListenTimerRef = useRef(null);
+  const autoSubmitTimerRef = useRef(null);
+  const usedVoiceInputRef = useRef(false);
 
   // Studio UX states
   const [chatOpen, setChatOpen] = useState(false);
@@ -135,12 +139,15 @@ export default function LiveInterviewPage() {
   useEffect(() => {
     const lobbyState = location.state;
     if (lobbyState?.fromLobby) {
-      media.startMedia({
-        videoId: lobbyState.preferredCameraId || undefined,
-        audioId: lobbyState.preferredMicId || undefined,
-        wantVideo: lobbyState.cameraEnabled !== false,
-        wantAudio: lobbyState.micEnabled !== false,
-      });
+      const requestPermissions = async () => {
+        if (lobbyState.cameraEnabled !== false) {
+          await media.requestCamera?.(lobbyState.preferredCameraId || undefined);
+        }
+        if (lobbyState.micEnabled !== false) {
+          await media.requestMic?.(lobbyState.preferredMicId || undefined);
+        }
+      };
+      requestPermissions();
       if (lobbyState.isCoding) {
         setCenterTab('code');
       }
@@ -167,6 +174,7 @@ export default function LiveInterviewPage() {
     setEvalError(null);
     setAnswerText('');
     setUsedVoiceInput(false);
+    usedVoiceInputRef.current = false;
 
     try {
       await interviewApi.streamNextQuestion(interviewId, {
@@ -182,13 +190,6 @@ export default function LiveInterviewPage() {
           setStreamedText(fullQuestionText);
           setStreaming(false);
           setStreamError(null);
-          if (
-            interviewMode === 'VOICE' &&
-            speechSynthesisRef.current.supported &&
-            fullQuestionText
-          ) {
-            speechSynthesisRef.current.speak(fullQuestionText);
-          }
         },
         onError: (msg) => {
           if (streamSeqRef.current !== seq || !mountedRef.current) return;
@@ -263,6 +264,7 @@ export default function LiveInterviewPage() {
     loadInterview();
     return () => {
       mountedRef.current = false;
+      if (autoSubmitTimerRef.current) clearTimeout(autoSubmitTimerRef.current);
       streamAbortRef.current?.abort();
     };
   }, [loadInterview]);
@@ -286,13 +288,81 @@ export default function LiveInterviewPage() {
     return () => clearInterval(intervalId);
   }, [interview]);
 
+  useEffect(() => {
+    if (!activeQuestion || streaming || interview?.status === 'COMPLETED') return undefined;
+    const voiceMode = interview?.interviewMode === 'VOICE' || interview?.interviewMode === 'MIXED';
+    if (!voiceMode) return undefined;
+
+    const questionKey = activeQuestion.id || `${activeQuestion.order}-${streamedText}`;
+    if (autoVoiceQuestionRef.current === questionKey) return undefined;
+    autoVoiceQuestionRef.current = questionKey;
+
+    const beginListening = () => {
+      if (!mountedRef.current) return;
+      if (autoListenTimerRef.current) clearTimeout(autoListenTimerRef.current);
+      autoListenTimerRef.current = setTimeout(() => {
+        if (
+          mountedRef.current &&
+          speechRecognitionRef.current.supported &&
+          !speechRecognitionRef.current.listening
+        ) {
+          speechRecognitionRef.current.startListening(
+            handleTranscriptFinalized,
+            handleSpeechActivity
+          );
+        }
+      }, 500);
+    };
+
+    if (speechSynthesisRef.current.supported && streamedText) {
+      speechSynthesisRef.current.speak(streamedText, beginListening);
+    } else {
+      beginListening();
+    }
+
+    return () => {
+      if (autoListenTimerRef.current) {
+        clearTimeout(autoListenTimerRef.current);
+        autoListenTimerRef.current = null;
+      }
+    };
+  }, [activeQuestion, streaming, interview?.status, interview?.interviewMode, streamedText]);
+
   function handleTranscriptFinalized(transcriptChunk) {
     setUsedVoiceInput(true);
-    setAnswerText((prev) => (prev.trim() ? `${prev.trim()} ${transcriptChunk}` : transcriptChunk));
+    usedVoiceInputRef.current = true;
+    setAnswerText((prev) => {
+      const nextAnswer = prev.trim()
+        ? `${prev.trim()} ${transcriptChunk}`
+        : transcriptChunk;
+
+      if (autoSubmitTimerRef.current) {
+        clearTimeout(autoSubmitTimerRef.current);
+      }
+      if (nextAnswer.trim().length >= 2 && !submittingAnswer) {
+        autoSubmitTimerRef.current = setTimeout(() => {
+          if (mountedRef.current) {
+            handleAnswerSubmit(nextAnswer.trim());
+          }
+        }, 10000);
+      }
+      return nextAnswer;
+    });
+  }
+
+  function handleSpeechActivity() {
+    if (autoSubmitTimerRef.current) {
+      clearTimeout(autoSubmitTimerRef.current);
+      autoSubmitTimerRef.current = null;
+    }
   }
 
   async function handleAnswerSubmit(cleanAnswer) {
     if (!activeQuestion) return;
+    if (autoSubmitTimerRef.current) {
+      clearTimeout(autoSubmitTimerRef.current);
+      autoSubmitTimerRef.current = null;
+    }
     speechRecognition.stopListening();
     speechSynthesis.stop();
 
@@ -303,7 +373,7 @@ export default function LiveInterviewPage() {
       const res = await interviewApi.submitAnswer(id, {
         questionId: activeQuestion.id,
         answerText: cleanAnswer,
-        answerMode: usedVoiceInput ? 'VOICE' : 'TEXT',
+        answerMode: usedVoiceInputRef.current ? 'VOICE' : 'TEXT',
       });
       const evaluation = res.data?.evaluation || null;
       setInterview((prev) => {
@@ -402,7 +472,10 @@ export default function LiveInterviewPage() {
       media.toggleMic();
     } else if (speechRecognition.supported) {
       if (speechRecognition.listening) speechRecognition.stopListening();
-      else speechRecognition.startListening(handleTranscriptFinalized);
+      else speechRecognition.startListening(
+        handleTranscriptFinalized,
+        handleSpeechActivity
+      );
     }
   }
 
@@ -774,6 +847,10 @@ export default function LiveInterviewPage() {
                       onSubmit={handleAnswerSubmit}
                       submitting={submittingAnswer}
                       disabled={streaming || !activeQuestion}
+                      autoSubmit={
+                        interview?.interviewMode === 'VOICE' ||
+                        interview?.interviewMode === 'MIXED'
+                      }
                     />
                   </>
                 )}

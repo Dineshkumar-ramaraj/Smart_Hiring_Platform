@@ -11,6 +11,7 @@ export default function AnswerEditor({
   onSubmit,
   submitting = false,
   disabled = false,
+  autoSubmit = false,
 }) {
   function handleSubmit(e) {
     e.preventDefault();
@@ -43,10 +44,18 @@ export default function AnswerEditor({
       />
 
       <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
-        <Button type="submit" loading={submitting} disabled={disabled || value.trim().length < 2}>
-          <Send size={15} />
-          <span>Submit Answer</span>
-        </Button>
+        {autoSubmit ? (
+          <Typography variant="caption" color="text.secondary">
+            {submitting
+              ? 'Sending answer to the interviewer...'
+              : 'Voice answer submits automatically after 10 seconds of silence'}
+          </Typography>
+        ) : (
+          <Button type="submit" loading={submitting} disabled={disabled || value.trim().length < 2}>
+            <Send size={15} />
+            <span>Submit Answer</span>
+          </Button>
+        )}
       </Box>
     </Box>
   );

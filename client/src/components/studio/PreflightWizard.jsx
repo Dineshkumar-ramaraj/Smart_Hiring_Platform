@@ -40,7 +40,7 @@ export default function PreflightWizard({
   onSkipChecks,
   onExit,
 }) {
-  const [stage, setStage] = useState('instructions'); // instructions | compatibility | devices | summary | lobby
+  const [stage, setStage] = useState('lobby'); // lobby | compatibility | devices | summary (legacy screens retained for internal flow)
   const [agreed, setAgreed] = useState(true);
   const [deviceStep, setDeviceStep] = useState(0);
   const [speakerTested, setSpeakerTested] = useState(false);
@@ -50,12 +50,11 @@ export default function PreflightWizard({
   useEffect(() => {
     if (stage === 'devices' || stage === 'summary' || stage === 'lobby') {
       if (!media.stream && !media.mediaError) {
-        media.startMedia({
-          videoId: media.selectedCameraId || undefined,
-          audioId: media.selectedMicId || undefined,
-          wantVideo: true,
-          wantAudio: true,
-        });
+        const requestPermissions = async () => {
+          await media.requestCamera?.(media.selectedCameraId || undefined);
+          await media.requestMic?.(media.selectedMicId || undefined);
+        };
+        requestPermissions();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
