@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
+import Grid from '@mui/material/Grid';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { analyticsApi } from '../api/analyticsApi.js';
 import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
@@ -41,13 +48,17 @@ export default function AnalyticsPage() {
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
-        <p className="text-sm font-semibold text-rose-800">{error}</p>
-        <Button variant="secondary" className="mt-4" onClick={loadAnalytics}>
-          <RefreshCw className="h-4 w-4" />
-          <span>Retry</span>
-        </Button>
-      </div>
+      <Alert
+        severity="error"
+        action={
+          <Button variant="secondary" onClick={loadAnalytics}>
+            <RefreshCw size={14} />
+            <span>Retry</span>
+          </Button>
+        }
+      >
+        {error}
+      </Alert>
     );
   }
 
@@ -55,82 +66,92 @@ export default function AnalyticsPage() {
   const missingConcepts = skills?.missingConcepts || [];
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Performance Analytics</h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <Stack spacing={3}>
+      <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+        <Typography variant="h5" fontWeight={700}>
+          Performance Analytics
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           Deep breakdown of score trends, difficulty levels, and recurring concept gaps.
-        </p>
-      </section>
+        </Typography>
+      </Paper>
 
       <PerformanceCharts
         scoreTrend={performance?.scoreTrend || []}
         skillPerformance={performance?.categoryBreakdown || []}
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-4 text-base font-semibold text-slate-900">
-            Performance by Difficulty
-          </h2>
-          {difficultyRows.length === 0 ? (
-            <EmptyState
-              icon={BarChart3}
-              title="No difficulty data yet"
-              description="Complete interviews at Beginner, Intermediate, or Advanced levels to compare performance."
-            />
-          ) : (
-            <div className="space-y-3">
-              {difficultyRows.map((row) => (
-                <div
-                  key={row.difficulty}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm"
-                >
-                  <div>
-                    <p className="font-semibold text-slate-900">{row.difficulty}</p>
-                    <p className="text-xs text-slate-500">
-                      {row.completedCount} completed interview(s)
-                    </p>
-                  </div>
-                  <span className="text-base font-bold text-indigo-600">{row.averageScore}%</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Paper variant="outlined" sx={{ p: 3, borderRadius: 3, height: '100%' }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              Performance by Difficulty
+            </Typography>
+            {difficultyRows.length === 0 ? (
+              <EmptyState
+                icon={BarChart3}
+                title="No difficulty data yet"
+                description="Complete interviews at Beginner, Intermediate, or Advanced levels to compare performance."
+              />
+            ) : (
+              <Stack spacing={1.5}>
+                {difficultyRows.map((row) => (
+                  <Paper
+                    key={row.difficulty}
+                    variant="outlined"
+                    sx={{ p: 2, borderRadius: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  >
+                    <Box>
+                      <Typography variant="body2" fontWeight={600}>
+                        {row.difficulty}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {row.completedCount} completed interview(s)
+                      </Typography>
+                    </Box>
+                    <Chip color="primary" label={`${row.averageScore}%`} />
+                  </Paper>
+                ))}
+              </Stack>
+            )}
+          </Paper>
+        </Grid>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="mb-4 text-base font-semibold text-slate-900">
-            Frequent Missing Concepts
-          </h2>
-          {missingConcepts.length === 0 ? (
-            <EmptyState
-              title="No missing concepts recorded"
-              description="Evaluated interview answers will surface key concepts you should reinforce."
-            />
-          ) : (
-            <ul className="space-y-2.5">
-              {missingConcepts.map((item) => (
-                <li
-                  key={item.concept}
-                  className="flex items-center justify-between rounded-lg bg-slate-50 px-3.5 py-2.5 text-sm"
-                >
-                  <span className="font-medium text-slate-800">{item.concept}</span>
-                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                    {item.occurrences}x
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+        <Grid size={{ xs: 12, lg: 6 }}>
+          <Paper variant="outlined" sx={{ p: 3, borderRadius: 3, height: '100%' }}>
+            <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 2 }}>
+              Frequent Missing Concepts
+            </Typography>
+            {missingConcepts.length === 0 ? (
+              <EmptyState
+                title="No missing concepts recorded"
+                description="Evaluated interview answers will surface key concepts you should reinforce."
+              />
+            ) : (
+              <Stack spacing={1.25}>
+                {missingConcepts.map((item) => (
+                  <Paper
+                    key={item.concept}
+                    variant="outlined"
+                    sx={{ p: 1.5, borderRadius: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  >
+                    <Typography variant="body2" fontWeight={500}>
+                      {item.concept}
+                    </Typography>
+                    <Chip size="small" color="warning" variant="outlined" label={`${item.occurrences}x`} />
+                  </Paper>
+                ))}
+              </Stack>
+            )}
+          </Paper>
+        </Grid>
+      </Grid>
 
       <SkillInsightsPanel
         strongAreas={skills?.strongAreas || []}
         weakAreas={skills?.weakAreas || []}
         learningRecommendations={skills?.learningRecommendations || []}
       />
-    </div>
+    </Stack>
   );
 }

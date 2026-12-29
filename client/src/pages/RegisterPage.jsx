@@ -1,6 +1,13 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Container from '@mui/material/Container';
+import MuiLink from '@mui/material/Link';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import toast from 'react-hot-toast';
 import { registerSchema } from '../schemas/authSchemas.js';
 import { useAuth } from '../hooks/useAuth.js';
@@ -45,72 +52,72 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-140px)] max-w-md items-center px-6 py-12">
-      <div className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Create your account</h1>
-        <p className="mt-1.5 text-sm text-slate-600">
+    <Container maxWidth="xs" sx={{ minHeight: 'calc(100vh - 140px)', display: 'flex', alignItems: 'center', py: 6 }}>
+      <Paper variant="outlined" sx={{ width: '100%', p: 4, borderRadius: 3 }}>
+        <Typography variant="h5" fontWeight={700}>
+          Create your account
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
           Start practicing personalized technical and coding interviews.
-        </p>
+        </Typography>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4" noValidate>
-          {errors.root?.message && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-              {errors.root.message}
-            </div>
-          )}
+        <Box component="form" onSubmit={handleSubmit(onSubmit)} noValidate sx={{ mt: 3 }}>
+          <Stack spacing={2.25}>
+            {errors.root?.message && <Alert severity="error">{errors.root.message}</Alert>}
 
-          <FormInput
-            id="register-name"
-            label="Full name"
-            type="text"
-            autoComplete="name"
-            placeholder="Ada Lovelace"
-            error={errors.name?.message}
-            {...register('name')}
-          />
+            <FormInput
+              id="register-name"
+              label="Full name"
+              type="text"
+              autoComplete="name"
+              placeholder="Ada Lovelace"
+              error={errors.name?.message}
+              {...register('name')}
+            />
 
-          <FormInput
-            id="register-email"
-            label="Email address"
-            type="email"
-            autoComplete="email"
-            placeholder="ada@example.com"
-            error={errors.email?.message}
-            {...register('email')}
-          />
+            <FormInput
+              id="register-email"
+              label="Email address"
+              type="email"
+              autoComplete="email"
+              placeholder="ada@example.com"
+              error={errors.email?.message}
+              {...register('email')}
+            />
 
-          <FormInput
-            id="register-password"
-            label="Password"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Min 8 chars, upper, lower & digit"
-            error={errors.password?.message}
-            {...register('password')}
-          />
+            <FormInput
+              id="register-password"
+              label="Password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Min 8 chars, upper, lower & digit"
+              error={errors.password?.message}
+              {...register('password')}
+            />
 
-          <FormInput
-            id="register-confirm-password"
-            label="Confirm password"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Re-enter your password"
-            error={errors.confirmPassword?.message}
-            {...register('confirmPassword')}
-          />
+            <FormInput
+              id="register-confirm-password"
+              label="Confirm password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Re-enter your password"
+              error={errors.confirmPassword?.message}
+              {...register('confirmPassword')}
+            />
 
-          <Button type="submit" loading={isSubmitting} className="w-full">
-            Create Account
-          </Button>
-        </form>
+            <Button type="submit" loading={isSubmitting} fullWidth size="large">
+              Create Account
+            </Button>
+          </Stack>
+        </Box>
 
-        <p className="mt-6 text-center text-sm text-slate-600">
+        <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mt: 3 }}>
           Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-indigo-600 hover:text-indigo-700">
+          <MuiLink component={Link} to="/login" fontWeight={600} underline="hover">
             Sign in
-          </Link>
-        </p>
-      </div>
-    </div>
+          </MuiLink>
+        </Typography>
+      </Paper>
+    </Container>
   );
 }

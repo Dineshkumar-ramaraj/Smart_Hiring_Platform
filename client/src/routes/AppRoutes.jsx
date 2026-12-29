@@ -14,6 +14,7 @@ const ResumePage = lazy(() => import('../pages/ResumePage.jsx'));
 const InterviewsListPage = lazy(() => import('../pages/InterviewsListPage.jsx'));
 const CreateInterviewPage = lazy(() => import('../pages/CreateInterviewPage.jsx'));
 const LiveInterviewPage = lazy(() => import('../pages/LiveInterviewPage.jsx'));
+const InterviewLobbyPage = lazy(() => import('../pages/InterviewLobbyPage.jsx'));
 const InterviewReportPage = lazy(() => import('../pages/InterviewReportPage.jsx'));
 const HistoryPage = lazy(() => import('../pages/HistoryPage.jsx'));
 const CodingProblemsPage = lazy(() => import('../pages/CodingProblemsPage.jsx'));
@@ -76,6 +77,15 @@ export default function AppRoutes() {
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
+
+        <Route
+          path="/interviews/:id/lobby"
+          element={
+            <ProtectedRoute>
+              <InterviewLobbyPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route
           path="/interviews/:id"

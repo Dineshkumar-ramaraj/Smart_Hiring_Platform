@@ -1,6 +1,17 @@
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import Box from '@mui/material/Box';
+import Checkbox from '@mui/material/Checkbox';
+import FormControl from '@mui/material/FormControl';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Grid from '@mui/material/Grid';
+import InputLabel from '@mui/material/InputLabel';
+import MenuItem from '@mui/material/MenuItem';
+import Paper from '@mui/material/Paper';
+import Select from '@mui/material/Select';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { createInterviewSchema, INTERVIEW_TYPES } from '../../schemas/interviewSchemas.js';
 import FormInput from '../common/FormInput.jsx';
 import Button from '../common/Button.jsx';
@@ -8,6 +19,7 @@ import Button from '../common/Button.jsx';
 export default function InterviewConfigForm({ resumes = [], onSubmit, submitting = false }) {
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -31,12 +43,16 @@ export default function InterviewConfigForm({ resumes = [], onSubmit, submitting
   });
 
   const useResume = watch('useResume');
+  const selectedResumeId = watch('resumeId');
 
   useEffect(() => {
     if (useResume && resumes.length > 0) {
-      setValue('resumeId', resumes[0].id);
+      const hasValidSelection = resumes.some((r) => r.id === selectedResumeId);
+      if (!hasValidSelection) {
+        setValue('resumeId', resumes[0].id);
+      }
     }
-  }, [useResume, resumes, setValue]);
+  }, [useResume, resumes, selectedResumeId, setValue]);
 
   function handleFormSubmit(values) {
     const technologies = (values.technologiesText || '')
@@ -60,158 +76,172 @@ export default function InterviewConfigForm({ resumes = [], onSubmit, submitting
   }
 
   return (
-    <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-5" noValidate>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <FormInput
-          id="interview-title"
-          label="Interview Title"
-          placeholder="e.g. Senior Backend Node.js Round"
-          error={errors.title?.message}
-          {...register('title')}
-        />
+    <Box component="form" onSubmit={handleSubmit(handleFormSubmit)} noValidate>
+      <Stack spacing={2.5}>
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <FormInput
+              id="interview-title"
+              label="Interview Title"
+              placeholder="e.g. Senior Backend Node.js Round"
+              error={errors.title?.message}
+              {...register('title')}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <FormInput
+              id="interview-role"
+              label="Target Job Role"
+              placeholder="e.g. Backend Developer"
+              error={errors.jobRole?.message}
+              {...register('jobRole')}
+            />
+          </Grid>
+        </Grid>
+
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <FormControl size="small" fullWidth>
+              <InputLabel id="interview-type-label">Interview Type</InputLabel>
+              <Controller
+                name="interviewType"
+                control={control}
+                render={({ field }) => (
+                  <Select labelId="interview-type-label" id="interview-type" label="Interview Type" {...field}>
+                    {INTERVIEW_TYPES.map((type) => (
+                      <MenuItem key={type} value={type}>
+                        {type}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                )}
+              />
+            </FormControl>
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <FormControl size="small" fullWidth>
+              <InputLabel id="experience-level-label">Experience Level</InputLabel>
+              <Controller
+                name="experienceLevel"
+                control={control}
+                render={({ field }) => (
+                  <Select labelId="experience-level-label" id="experience-level" label="Experience Level" {...field}>
+                    <MenuItem value="BEGINNER">Beginner</MenuItem>
+                    <MenuItem value="INTERMEDIATE">Intermediate</MenuItem>
+                    <MenuItem value="ADVANCED">Advanced</MenuItem>
+                  </Select>
+                )}
+              />
+            </FormControl>
+          </Grid>
+
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <FormControl size="small" fullWidth>
+              <InputLabel id="difficulty-label">Difficulty</InputLabel>
+              <Controller
+                name="difficulty"
+                control={control}
+                render={({ field }) => (
+                  <Select labelId="difficulty-label" id="difficulty" label="Difficulty" {...field}>
+                    <MenuItem value="BEGINNER">Beginner</MenuItem>
+                    <MenuItem value="INTERMEDIATE">Intermediate</MenuItem>
+                    <MenuItem value="ADVANCED">Advanced</MenuItem>
+                  </Select>
+                )}
+              />
+            </FormControl>
+          </Grid>
+        </Grid>
+
+        <Grid container spacing={2}>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <FormInput
+              id="duration"
+              label="Duration (minutes)"
+              type="number"
+              inputProps={{ min: 5, max: 180 }}
+              error={errors.duration?.message}
+              {...register('duration')}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <FormInput
+              id="total-questions"
+              label="Number of Questions"
+              type="number"
+              inputProps={{ min: 1, max: 20 }}
+              error={errors.totalQuestions?.message}
+              {...register('totalQuestions')}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <FormControl size="small" fullWidth>
+              <InputLabel id="interview-mode-label">Interview Mode</InputLabel>
+              <Controller
+                name="interviewMode"
+                control={control}
+                render={({ field }) => (
+                  <Select labelId="interview-mode-label" id="interview-mode" label="Interview Mode" {...field}>
+                    <MenuItem value="TEXT">Text</MenuItem>
+                    <MenuItem value="VOICE">Voice</MenuItem>
+                    <MenuItem value="MIXED">Mixed (Text + Voice)</MenuItem>
+                    <MenuItem value="CODING">Coding (Shared Editor)</MenuItem>
+                  </Select>
+                )}
+              />
+            </FormControl>
+          </Grid>
+        </Grid>
 
         <FormInput
-          id="interview-role"
-          label="Target Job Role"
-          placeholder="e.g. Backend Developer"
-          error={errors.jobRole?.message}
-          {...register('jobRole')}
-        />
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-3">
-        <div className="space-y-1.5">
-          <label htmlFor="interview-type" className="block text-sm font-medium text-slate-700">
-            Interview Type
-          </label>
-          <select
-            id="interview-type"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
-            {...register('interviewType')}
-          >
-            {INTERVIEW_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="experience-level" className="block text-sm font-medium text-slate-700">
-            Experience Level
-          </label>
-          <select
-            id="experience-level"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
-            {...register('experienceLevel')}
-          >
-            <option value="BEGINNER">Beginner</option>
-            <option value="INTERMEDIATE">Intermediate</option>
-            <option value="ADVANCED">Advanced</option>
-          </select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="difficulty" className="block text-sm font-medium text-slate-700">
-            Difficulty
-          </label>
-          <select
-            id="difficulty"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
-            {...register('difficulty')}
-          >
-            <option value="BEGINNER">Beginner</option>
-            <option value="INTERMEDIATE">Intermediate</option>
-            <option value="ADVANCED">Advanced</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="grid gap-5 sm:grid-cols-3">
-        <FormInput
-          id="duration"
-          label="Duration (minutes)"
-          type="number"
-          min={5}
-          max={180}
-          error={errors.duration?.message}
-          {...register('duration')}
+          id="technologies"
+          label="Technologies (comma-separated)"
+          placeholder="Node.js, PostgreSQL, React, Docker"
+          error={errors.technologiesText?.message}
+          {...register('technologiesText')}
         />
 
-        <FormInput
-          id="total-questions"
-          label="Number of Questions"
-          type="number"
-          min={1}
-          max={20}
-          error={errors.totalQuestions?.message}
-          {...register('totalQuestions')}
-        />
-
-        <div className="space-y-1.5">
-          <label htmlFor="interview-mode" className="block text-sm font-medium text-slate-700">
-            Interview Mode
-          </label>
-          <select
-            id="interview-mode"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
-            {...register('interviewMode')}
-          >
-            <option value="TEXT">Text</option>
-            <option value="VOICE">Voice</option>
-            <option value="MIXED">Mixed (Text + Voice)</option>
-            <option value="CODING">Coding</option>
-          </select>
-        </div>
-      </div>
-
-      <FormInput
-        id="technologies"
-        label="Technologies (comma-separated)"
-        placeholder="Node.js, PostgreSQL, React, Docker"
-        error={errors.technologiesText?.message}
-        {...register('technologiesText')}
-      />
-
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <label className="flex items-center gap-2.5 text-sm font-medium text-slate-800">
-          <input
-            type="checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-            {...register('useResume')}
+        <Paper variant="outlined" sx={{ p: 2, borderRadius: 2.5, bgcolor: 'background.default' }}>
+          <FormControlLabel
+            control={<Checkbox {...register('useResume')} />}
+            label="Personalize questions using my uploaded resume"
           />
-          <span>Personalize questions using my uploaded resume</span>
-        </label>
 
-        {useResume && (
-          <div className="mt-3">
-            {resumes.length === 0 ? (
-              <p className="text-xs text-amber-700">
-                No resumes uploaded yet. Upload a PDF in the Resume section first, or uncheck this option.
-              </p>
-            ) : (
-              <select
-                aria-label="Select resume"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900"
-                {...register('resumeId')}
-              >
-                {resumes.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.originalFileName} ({r.status})
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        )}
-      </div>
+          {useResume && (
+            <Box sx={{ mt: 1.5 }}>
+              {resumes.length === 0 ? (
+                <Typography variant="caption" color="warning.main">
+                  No resumes uploaded yet. Upload a PDF in the Resume section first, or uncheck this option.
+                </Typography>
+              ) : (
+                <FormControl size="small" fullWidth>
+                  <InputLabel id="select-resume-label">Select resume</InputLabel>
+                  <Controller
+                    name="resumeId"
+                    control={control}
+                    render={({ field }) => (
+                      <Select labelId="select-resume-label" label="Select resume" inputProps={{ 'aria-label': 'Select resume' }} {...field}>
+                        {resumes.map((r) => (
+                          <MenuItem key={r.id} value={r.id}>
+                            {r.originalFileName} ({r.status})
+                          </MenuItem>
+                        ))}
+                      </Select>
+                    )}
+                  />
+                </FormControl>
+              )}
+            </Box>
+          )}
+        </Paper>
 
-      <div className="flex justify-end">
-        <Button type="submit" loading={submitting}>
-          Create &amp; Start Interview
-        </Button>
-      </div>
-    </form>
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <Button type="submit" loading={submitting} size="large">
+            Create &amp; Start Interview
+          </Button>
+        </Box>
+      </Stack>
+    </Box>
   );
 }

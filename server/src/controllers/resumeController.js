@@ -93,6 +93,7 @@ export const resumeController = {
         id: req.params.id,
         userId: req.user.id,
         targetRole: req.body?.targetRole,
+        requestId: req.requestId,
       });
 
       return sendSuccess(res, {

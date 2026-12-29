@@ -1,29 +1,50 @@
-import { Loader2 } from 'lucide-react';
+import MuiButton from '@mui/material/Button';
+import CircularProgress from '@mui/material/CircularProgress';
 
-const VARIANT_STYLES = {
-  primary: 'bg-indigo-600 text-white hover:bg-indigo-700 focus:ring-indigo-200',
-  secondary: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 focus:ring-slate-200',
-  danger: 'bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-200',
+const VARIANT_MAP = {
+  primary: { variant: 'contained', color: 'primary' },
+  secondary: { variant: 'outlined', color: 'inherit' },
+  danger: { variant: 'contained', color: 'error' },
+  ghost: { variant: 'text', color: 'inherit' },
 };
 
 export default function Button({
   children,
   variant = 'primary',
+  type = 'button',
   loading = false,
   disabled = false,
   className = '',
-  type = 'button',
+  sx = {},
   ...props
 }) {
+  const mapped = VARIANT_MAP[variant] || VARIANT_MAP.primary;
+
   return (
-    <button
+    <MuiButton
       type={type}
+      variant={mapped.variant}
+      color={mapped.color}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold shadow-xs transition focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_STYLES[variant]} ${className}`}
+      className={className}
+      startIcon={
+        loading ? <CircularProgress size={14} color="inherit" /> : props.startIcon
+      }
+      sx={{
+        gap: 0.75,
+        whiteSpace: 'nowrap',
+        ...(variant === 'secondary'
+          ? {
+              borderColor: 'divider',
+              color: 'text.primary',
+              '&:hover': { bgcolor: 'action.hover', borderColor: 'text.secondary' },
+            }
+          : {}),
+        ...sx,
+      }}
       {...props}
     >
-      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}
-    </button>
+    </MuiButton>
   );
 }

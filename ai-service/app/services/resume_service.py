@@ -26,19 +26,22 @@ class ResumeService:
         )
 
         user_prompt = build_resume_parse_user_prompt(clean_text, clean_role)
-        raw_result = await self.llm_client.generate_json(
+        result = await self.llm_client.generate_json_with_meta(
             system_prompt=RESUME_PARSE_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.1,
         )
 
-        validated_analysis = ResumeParseData.model_validate(raw_result)
+        validated_analysis = ResumeParseData.model_validate(result.data)
 
         return ResumeParseResponse(
             analysis=validated_analysis,
             metadata=ResumeParseMetadata(
-                provider=self.llm_client.provider.provider_name,
-                model=self.llm_client.settings.llm_model,
+                provider=result.provider or self.llm_client.provider.provider_name,
+                model=result.model or self.llm_client.settings.llm_model,
                 prompt_version=PROMPT_VERSION,
+                token_usage=result.token_usage,
+                retry_count=result.retry_count,
+                latency_ms=result.latency_ms,
             ),
         )

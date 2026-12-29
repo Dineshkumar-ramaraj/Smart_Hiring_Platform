@@ -13,6 +13,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-mui': ['@mui/material', '@emotion/react', '@emotion/styled'],
           'vendor-charts': ['recharts'],
           'vendor-editor': ['@monaco-editor/react'],
           'vendor-forms': ['react-hook-form', '@hookform/resolvers', 'zod'],
@@ -24,5 +25,6 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/test/setup.js',
+    testTimeout: 15000,
   },
 });

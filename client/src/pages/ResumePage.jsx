@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { Eye, FileText, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { resumeApi } from '../api/resumeApi.js';
@@ -12,6 +19,7 @@ import ResumePreviewModal from '../components/resume/ResumePreviewModal.jsx';
 
 export default function ResumePage() {
   const replaceInputRef = useRef(null);
+  const selectedIdRef = useRef(null);
   const [resumes, setResumes] = useState([]);
   const [selectedResume, setSelectedResume] = useState(null);
   const [previewResume, setPreviewResume] = useState(null);
@@ -21,25 +29,29 @@ export default function ResumePage() {
   const [uploading, setUploading] = useState(false);
   const [analyzingId, setAnalyzingId] = useState(null);
 
-  const loadResumes = useCallback(async () => {
+  useEffect(() => {
+    selectedIdRef.current = selectedResume?.id || null;
+  }, [selectedResume]);
+
+  const loadResumes = useCallback(async ({ autoSelectFirst = false } = {}) => {
     setLoading(true);
     try {
       const res = await resumeApi.list();
       const items = res.data?.items || [];
       setResumes(items);
-      if (items.length > 0 && !selectedResume) {
+      if (autoSelectFirst && items.length > 0 && !selectedIdRef.current) {
         const detailRes = await resumeApi.getById(items[0].id);
         setSelectedResume(detailRes.data?.resume || null);
       }
-    } catch {
-      toast.error('Unable to load resumes');
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error, 'Unable to load resumes'));
     } finally {
       setLoading(false);
     }
-  }, [selectedResume]);
+  }, []);
 
   useEffect(() => {
-    loadResumes();
+    loadResumes({ autoSelectFirst: true });
   }, [loadResumes]);
 
   async function handleUpload(file) {
@@ -61,8 +73,8 @@ export default function ResumePage() {
     try {
       const res = await resumeApi.getById(id);
       setSelectedResume(res.data?.resume || null);
-    } catch {
-      toast.error('Failed to load resume details');
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error, 'Failed to load resume details'));
     }
   }
 
@@ -70,8 +82,8 @@ export default function ResumePage() {
     try {
       const res = await resumeApi.getById(id);
       setPreviewResume(res.data?.resume || null);
-    } catch {
-      toast.error('Failed to preview resume');
+    } catch (error) {
+      toast.error(getFriendlyErrorMessage(error, 'Failed to preview resume'));
     }
   }
 
@@ -129,13 +141,15 @@ export default function ResumePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Resume Management</h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <Stack spacing={3}>
+      <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+        <Typography variant="h5" fontWeight={700}>
+          Resume Management
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           Upload your PDF resume, preview extracted text, and run AI skill-gap analysis.
-        </p>
-      </section>
+        </Typography>
+      </Paper>
 
       <ResumeUploader onUpload={handleUpload} uploading={uploading} />
 
@@ -143,7 +157,7 @@ export default function ResumePage() {
         ref={replaceInputRef}
         type="file"
         accept="application/pdf,.pdf"
-        className="hidden"
+        style={{ display: 'none' }}
         onChange={handleReplaceFile}
       />
 
@@ -156,68 +170,74 @@ export default function ResumePage() {
           description="Upload a PDF resume above to unlock AI skill extraction and resume-tailored mock interviews."
         />
       ) : (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-slate-900">Your Resumes</h2>
-            <input
-              type="text"
+        <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={2} sx={{ mb: 2 }}>
+            <Typography variant="subtitle1" fontWeight={600}>
+              Your Resumes
+            </Typography>
+            <TextField
+              size="small"
               value={targetRole}
               onChange={(e) => setTargetRole(e.target.value)}
               placeholder="Optional target role (e.g. Backend Engineer)"
-              className="w-72 rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+              sx={{ width: { xs: '100%', sm: 290 } }}
             />
-          </div>
+          </Stack>
 
-          <div className="divide-y divide-slate-200">
+          <Stack divider={<Divider />} spacing={1.5}>
             {resumes.map((resume) => (
-              <div
+              <Stack
                 key={resume.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-3.5"
+                direction={{ xs: 'column', sm: 'row' }}
+                justifyContent="space-between"
+                alignItems={{ sm: 'center' }}
+                spacing={2}
+                sx={{ py: 1 }}
               >
-                <button
+                <Box
+                  component="button"
                   type="button"
                   onClick={() => handleSelect(resume.id)}
-                  className="text-left hover:text-indigo-600"
+                  sx={{ textAlign: 'left', background: 'none', border: 0, cursor: 'pointer', p: 0, color: 'inherit' }}
                 >
-                  <p className="text-sm font-semibold text-slate-900">
+                  <Typography variant="body2" fontWeight={600}>
                     {resume.originalFileName}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Status: <span className="font-medium text-indigo-600">{resume.status}</span> ·{' '}
-                    {(resume.fileSize / 1024).toFixed(1)} KB
-                  </p>
-                </button>
+                  </Typography>
+                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
+                    <Chip size="small" variant="outlined" color="primary" label={resume.status} />
+                    <Typography variant="caption" color="text.secondary">
+                      {(resume.fileSize / 1024).toFixed(1)} KB
+                    </Typography>
+                  </Stack>
+                </Box>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="secondary" onClick={() => handlePreview(resume.id)}>
-                    <Eye className="h-3.5 w-3.5" />
+                <Stack direction="row" spacing={1} flexWrap="wrap">
+                  <Button variant="secondary" size="small" onClick={() => handlePreview(resume.id)}>
+                    <Eye size={14} />
                     <span>Preview</span>
                   </Button>
-                  <Button variant="secondary" onClick={() => triggerReplace(resume.id)}>
-                    <RefreshCw className="h-3.5 w-3.5" />
+                  <Button variant="secondary" size="small" onClick={() => triggerReplace(resume.id)}>
+                    <RefreshCw size={14} />
                     <span>Replace</span>
                   </Button>
-                  <Button
-                    loading={analyzingId === resume.id}
-                    onClick={() => handleAnalyze(resume.id)}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
+                  <Button size="small" loading={analyzingId === resume.id} onClick={() => handleAnalyze(resume.id)}>
+                    <Sparkles size={14} />
                     <span>Analyze</span>
                   </Button>
-                  <Button variant="danger" onClick={() => handleDelete(resume.id)}>
-                    <Trash2 className="h-3.5 w-3.5" />
+                  <Button variant="danger" size="small" onClick={() => handleDelete(resume.id)}>
+                    <Trash2 size={14} />
                     <span>Delete</span>
                   </Button>
-                </div>
-              </div>
+                </Stack>
+              </Stack>
             ))}
-          </div>
-        </section>
+          </Stack>
+        </Paper>
       )}
 
       {selectedResume?.analysis && <ResumeAnalysisView analysis={selectedResume.analysis} />}
 
       <ResumePreviewModal resume={previewResume} onClose={() => setPreviewResume(null)} />
-    </div>
+    </Stack>
   );
 }

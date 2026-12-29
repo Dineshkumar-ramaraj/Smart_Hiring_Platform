@@ -37,19 +37,22 @@ class CodingAIService:
             execution_metadata=payload.execution_metadata,
         )
 
-        raw = await self.llm_client.generate_json(
+        result = await self.llm_client.generate_json_with_meta(
             system_prompt=CODE_REVIEW_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.1,
         )
-        validated = CodeReviewData.model_validate(raw)
+        validated = CodeReviewData.model_validate(result.data)
 
         return CodeReviewResponse(
             review=validated,
             metadata=AIMetadata(
-                provider=self.llm_client.provider.provider_name,
-                model=self.llm_client.settings.llm_model,
+                provider=result.provider or self.llm_client.provider.provider_name,
+                model=result.model or self.llm_client.settings.llm_model,
                 prompt_version=PROMPT_VERSION,
+                token_usage=result.token_usage,
+                retry_count=result.retry_count,
+                latency_ms=result.latency_ms,
             ),
         )
 
@@ -61,17 +64,20 @@ class CodingAIService:
             difficulty=payload.difficulty,
             existing_titles=payload.existing_titles[:20],
         )
-        raw = await self.llm_client.generate_json(
+        result = await self.llm_client.generate_json_with_meta(
             system_prompt=GENERATE_PROBLEM_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.5,
         )
-        validated = GeneratedProblemData.model_validate(raw)
+        validated = GeneratedProblemData.model_validate(result.data)
         return GenerateProblemResponse(
             problem=validated,
             metadata=AIMetadata(
-                provider=self.llm_client.provider.provider_name,
-                model=self.llm_client.settings.llm_model,
+                provider=result.provider or self.llm_client.provider.provider_name,
+                model=result.model or self.llm_client.settings.llm_model,
                 prompt_version=GEN_PROMPT_VERSION,
+                token_usage=result.token_usage,
+                retry_count=result.retry_count,
+                latency_ms=result.latency_ms,
             ),
         )

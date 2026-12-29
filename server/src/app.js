@@ -4,6 +4,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { AppError } from './utils/AppError.js';
+import { requestIdMiddleware } from './middleware/requestIdMiddleware.js';
 import { globalRateLimiter } from './middleware/rateLimitMiddleware.js';
 import { sanitizeRequestInputs } from './middleware/sanitizeMiddleware.js';
 import { csrfProtection } from './middleware/csrfMiddleware.js';
@@ -13,15 +14,21 @@ import apiRoutes from './routes/index.js';
 export function createApp() {
   const app = express();
 
+  app.use(requestIdMiddleware);
   app.use(helmet());
-  
+
   app.use(
     cors({
       origin(origin, callback) {
         if (!origin || origin === env.CLIENT_URL) {
           return callback(null, true);
         }
-        return callback(new AppError('Origin not allowed by CORS policy', 403));
+        return callback(
+          new AppError('Origin not allowed by CORS policy', 403, [], {
+            code: 'CORS_FORBIDDEN',
+            retryable: false,
+          })
+        );
       },
       credentials: true,
     })

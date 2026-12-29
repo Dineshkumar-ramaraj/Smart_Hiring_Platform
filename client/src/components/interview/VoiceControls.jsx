@@ -1,3 +1,8 @@
+import Alert from '@mui/material/Alert';
+import Chip from '@mui/material/Chip';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { Mic, MicOff, Pause, Play, Square, Volume2 } from 'lucide-react';
 import Button from '../common/Button.jsx';
 
@@ -28,88 +33,86 @@ export default function VoiceControls({
   } = speechRecognition;
 
   return (
-    <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <Paper variant="outlined" sx={{ p: 1.75, borderRadius: 2.5 }}>
+      <Stack direction="row" flexWrap="wrap" justifyContent="space-between" alignItems="center" gap={1.5}>
+        <Stack direction="row" spacing={1} flexWrap="wrap" alignItems="center">
           {ttsSupported ? (
-            <>
-              {!speaking ? (
-                <Button
-                  variant="secondary"
-                  disabled={disabled || !questionText}
-                  onClick={() => speak(questionText)}
-                >
-                  <Volume2 className="h-4 w-4 text-indigo-600" />
-                  <span>Play Question</span>
-                </Button>
-              ) : (
-                <>
-                  {paused ? (
-                    <Button variant="secondary" onClick={resume}>
-                      <Play className="h-4 w-4 text-indigo-600" />
-                      <span>Resume Playback</span>
-                    </Button>
-                  ) : (
-                    <Button variant="secondary" onClick={pause}>
-                      <Pause className="h-4 w-4 text-indigo-600" />
-                      <span>Pause Playback</span>
-                    </Button>
-                  )}
-                  <Button variant="secondary" onClick={stop}>
-                    <Square className="h-4 w-4 text-rose-600" />
-                    <span>Stop Playback</span>
+            !speaking ? (
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={disabled || !questionText}
+                onClick={() => speak(questionText)}
+              >
+                <Volume2 size={15} />
+                <span>Play Question</span>
+              </Button>
+            ) : (
+              <>
+                {paused ? (
+                  <Button variant="secondary" size="small" onClick={resume}>
+                    <Play size={15} />
+                    <span>Resume Playback</span>
                   </Button>
-                </>
-              )}
-            </>
+                ) : (
+                  <Button variant="secondary" size="small" onClick={pause}>
+                    <Pause size={15} />
+                    <span>Pause Playback</span>
+                  </Button>
+                )}
+                <Button variant="secondary" size="small" onClick={stop}>
+                  <Square size={15} />
+                  <span>Stop Playback</span>
+                </Button>
+              </>
+            )
           ) : (
-            <span className="text-xs text-slate-500">
+            <Typography variant="caption" color="text.secondary">
               Audio playback is unavailable in this browser; text mode active.
-            </span>
+            </Typography>
           )}
-        </div>
+        </Stack>
 
-        <div className="flex items-center gap-2">
+        <Stack direction="row" spacing={1} alignItems="center">
           {sttSupported ? (
             listening ? (
-              <Button variant="danger" onClick={stopListening}>
-                <MicOff className="h-4 w-4" />
+              <Button variant="danger" size="small" onClick={stopListening}>
+                <MicOff size={15} />
                 <span>Stop Listening</span>
               </Button>
             ) : (
               <Button
                 variant="secondary"
+                size="small"
                 disabled={disabled}
                 onClick={() => startListening(onTranscriptFinalized)}
               >
-                <Mic className="h-4 w-4 text-indigo-600" />
+                <Mic size={15} />
                 <span>Speak Answer</span>
               </Button>
             )
           ) : (
-            <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600">
-              Voice dictation unsupported — type answer below
-            </span>
+            <Chip size="small" variant="outlined" label="Voice dictation unsupported — type answer below" />
           )}
-        </div>
-      </div>
+        </Stack>
+      </Stack>
 
       {listening && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs text-indigo-900">
-          <span className="font-semibold">Listening...</span>{' '}
+        <Alert severity="info" sx={{ mt: 1.5 }} variant="outlined">
+          <strong>Listening...</strong>{' '}
           {interimTranscript ? (
-            <span className="italic">{interimTranscript}</span>
+            <em>{interimTranscript}</em>
           ) : (
-            <span>Speak your answer clearly. Recognized text is editable and will not auto-submit.</span>
+            'Speak your answer clearly. Recognized text is editable and will not auto-submit.'
           )}
-        </div>
+        </Alert>
       )}
 
       {sttError && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
+        <Alert severity="warning" sx={{ mt: 1.5 }} variant="outlined">
           {sttError}
-        </div>
+        </Alert>
       )}
-    </section>
+    </Paper>
   );
 }

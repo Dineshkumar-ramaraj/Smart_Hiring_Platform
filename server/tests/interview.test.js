@@ -74,9 +74,27 @@ vi.mock('../src/integrations/ai/aiClient.js', () => ({
       follow_up_suggestions: ['When would a GIN index be preferred?'],
     },
     metadata: {
-      provider: 'mock',
-      model: 'mock-v1',
+      provider: 'openai',
+      model: 'gpt-4o-mini',
       prompt_version: 'answer-eval-v1.0',
+    },
+  })),
+  generateReportWithAi: vi.fn(async () => ({
+    report: {
+      overall_score: 86,
+      category_scores: { technical: 88, communication: 84, problem_solving: 85, coding: 0 },
+      strengths: ['Clear indexing explanation'],
+      weaknesses: [],
+      missing_concepts: [],
+      recommendations: [],
+      recommended_topics: ['Composite Indexes'],
+      learning_roadmap: [],
+      summary: 'Strong technical response.',
+    },
+    metadata: {
+      provider: 'openai',
+      model: 'gpt-4o-mini',
+      prompt_version: 'report-gen-v1.0',
     },
   })),
 }));
@@ -267,5 +285,74 @@ describe('AI Mock Interview API (Phase 5)', () => {
     expect(finishRes.status).toBe(200);
     expect(finishRes.body.data.interview.status).toBe('COMPLETED');
     expect(finishRes.body.data.interview.overallScore).toBe(86);
+  });
+
+  it('recovers when an existing answer has evaluation: null instead of trapping idempotent response', async () => {
+    interviewStore = {
+      id: INTERVIEW_ID,
+      userId: USER_ID,
+      jobRole: 'Backend Developer',
+      interviewType: 'Backend Developer',
+      difficulty: 'INTERMEDIATE',
+      totalQuestions: 3,
+      status: 'IN_PROGRESS',
+      questions: [
+        {
+          id: QUESTION_ID,
+          order: 1,
+          question: 'Explain indexing.',
+          difficulty: 'INTERMEDIATE',
+          expectedConcepts: ['B-Tree'],
+          answer: {
+            id: ANSWER_ID,
+            questionId: QUESTION_ID,
+            answerText: 'Saved answer text before AI outage.',
+            answerMode: 'TEXT',
+            evaluation: null,
+          },
+        },
+      ],
+      resume: null,
+      report: null,
+    };
+
+    const res = await request(app)
+      .post(`/api/interviews/${INTERVIEW_ID}/answers`)
+      .set('Cookie', authCookie)
+      .send({
+        questionId: QUESTION_ID,
+        answerText: 'Saved answer text before AI outage.',
+        answerMode: 'TEXT',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.idempotent).toBe(false);
+    expect(res.body.data.evaluation).not.toBeNull();
+    expect(res.body.data.evaluation.overallScore).toBe(86);
+  });
+
+  it('POST /api/interviews/:id/report/retry regenerates missing report for completed interview', async () => {
+    interviewStore = {
+      id: INTERVIEW_ID,
+      userId: USER_ID,
+      title: 'Retry Report Test',
+      jobRole: 'Backend Developer',
+      interviewType: 'Technical',
+      difficulty: 'INTERMEDIATE',
+      totalQuestions: 1,
+      status: 'COMPLETED',
+      overallScore: 86,
+      questions: [],
+      codingSubmissions: [],
+      resume: null,
+      report: null,
+    };
+
+    const res = await request(app)
+      .post(`/api/interviews/${INTERVIEW_ID}/report/retry`)
+      .set('Cookie', authCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.report.summary).toBe('Strong technical response.');
   });
 });

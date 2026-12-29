@@ -8,10 +8,18 @@ export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
+export function triggerUnauthorizedHandler() {
+  if (unauthorizedHandler) {
+    unauthorizedHandler();
+  }
+}
+
+export const AI_REQUEST_TIMEOUT_MS = 60000;
+
 export const http = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
-  timeout: 15000,
+  timeout: 20000,
   headers: {
     'Content-Type': 'application/json',
   },

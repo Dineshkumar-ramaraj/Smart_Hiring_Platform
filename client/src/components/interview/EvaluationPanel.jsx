@@ -1,3 +1,11 @@
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
+import Grid from '@mui/material/Grid';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { AlertTriangle, CheckCircle2, Lightbulb, Pause, Play, Square, Volume2 } from 'lucide-react';
 import Button from '../common/Button.jsx';
 
@@ -12,13 +20,7 @@ export default function EvaluationPanel({
   if (!evaluation) return null;
 
   const score = Math.round(evaluation.overallScore ?? 0);
-  const scoreBadgeClass =
-    score >= 75
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-      : score >= 55
-        ? 'bg-amber-50 text-amber-800 border-amber-200'
-        : 'bg-rose-50 text-rose-700 border-rose-200';
-
+  const scoreColor = score >= 75 ? 'success' : score >= 55 ? 'warning' : 'error';
   const dimensions = Object.entries(evaluation.dimensionScores || {});
 
   function buildFeedbackSpeechText() {
@@ -30,105 +32,132 @@ export default function EvaluationPanel({
   }
 
   return (
-    <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">AI Answer Evaluation</h2>
-          <p className="text-xs text-slate-500">
+    <Stack spacing={2.5}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        justifyContent="space-between"
+        alignItems={{ sm: 'center' }}
+        spacing={1.5}
+      >
+        <Box>
+          <Typography variant="h6" fontWeight={700}>
+            AI Answer Evaluation
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
             Structured feedback based on expected concepts and your response
-          </p>
-        </div>
+          </Typography>
+        </Box>
 
-        <div className="flex items-center gap-3">
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
           {speechSynthesis?.supported && (
-            <div className="flex items-center gap-1.5">
+            <>
               {!speechSynthesis.speaking ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => speechSynthesis.speak(buildFeedbackSpeechText())}
-                >
-                  <Volume2 className="h-4 w-4 text-indigo-600" />
+                <Button variant="secondary" onClick={() => speechSynthesis.speak(buildFeedbackSpeechText())}>
+                  <Volume2 size={15} />
                   <span>Listen to Feedback</span>
                 </Button>
               ) : (
                 <>
                   {speechSynthesis.paused ? (
                     <Button variant="secondary" onClick={speechSynthesis.resume}>
-                      <Play className="h-4 w-4 text-indigo-600" />
+                      <Play size={15} />
                       <span>Resume</span>
                     </Button>
                   ) : (
                     <Button variant="secondary" onClick={speechSynthesis.pause}>
-                      <Pause className="h-4 w-4 text-indigo-600" />
+                      <Pause size={15} />
                       <span>Pause</span>
                     </Button>
                   )}
                   <Button variant="secondary" onClick={speechSynthesis.stop}>
-                    <Square className="h-4 w-4 text-rose-600" />
+                    <Square size={15} />
                     <span>Stop</span>
                   </Button>
                 </>
               )}
-            </div>
+            </>
           )}
 
-          <span className={`rounded-xl border px-4 py-2 text-lg font-bold ${scoreBadgeClass}`}>
-            {score} / 100
-          </span>
-        </div>
-      </div>
+          <Chip
+            color={scoreColor}
+            label={`${score} / 100`}
+            sx={{ fontSize: '0.95rem', fontWeight: 700, px: 1, py: 2 }}
+          />
+        </Stack>
+      </Stack>
+
+      <Divider />
 
       {dimensions.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <Grid container spacing={1.5}>
           {dimensions.map(([key, val]) => (
-            <div key={key} className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-              <p className="text-xs capitalize text-slate-500">{key.replace(/_/g, ' ')}</p>
-              <p className="mt-1 text-base font-bold text-slate-900">{Math.round(val)}%</p>
-            </div>
+            <Grid key={key} size={{ xs: 6, sm: 4 }}>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
+                  {key.replace(/_/g, ' ')}
+                </Typography>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  {Math.round(val)}%
+                </Typography>
+              </Paper>
+            </Grid>
           ))}
-        </div>
+        </Grid>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl bg-emerald-50/70 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-emerald-800">
-            <CheckCircle2 className="h-4 w-4" />
-            <span>Strengths</span>
-          </div>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-emerald-950">
-            {(evaluation.strengths || []).map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
+      <Grid container spacing={2}>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <Paper
+            variant="outlined"
+            sx={{ p: 2, borderRadius: 2, bgcolor: 'rgba(16, 185, 129, 0.08)', borderColor: 'rgba(16, 185, 129, 0.3)' }}
+          >
+            <Stack direction="row" spacing={0.75} alignItems="center" color="success.main">
+              <CheckCircle2 size={15} />
+              <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase' }}>
+                Strengths
+              </Typography>
+            </Stack>
+            <Box component="ul" sx={{ pl: 2.5, mt: 1, mb: 0, fontSize: '0.85rem' }}>
+              {(evaluation.strengths || []).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </Box>
+          </Paper>
+        </Grid>
 
-        <div className="rounded-xl bg-amber-50/70 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-amber-800">
-            <AlertTriangle className="h-4 w-4" />
-            <span>Areas to Improve</span>
-          </div>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-amber-950">
-            {(evaluation.weaknesses || []).map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-            {(evaluation.missingConcepts || []).map((concept) => (
-              <li key={`miss-${concept}`}>Missing concept: {concept}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <Paper
+            variant="outlined"
+            sx={{ p: 2, borderRadius: 2, bgcolor: 'rgba(245, 158, 11, 0.08)', borderColor: 'rgba(245, 158, 11, 0.3)' }}
+          >
+            <Stack direction="row" spacing={0.75} alignItems="center" color="warning.main">
+              <AlertTriangle size={15} />
+              <Typography variant="caption" fontWeight={700} sx={{ textTransform: 'uppercase' }}>
+                Areas to Improve
+              </Typography>
+            </Stack>
+            <Box component="ul" sx={{ pl: 2.5, mt: 1, mb: 0, fontSize: '0.85rem' }}>
+              {(evaluation.weaknesses || []).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+              {(evaluation.missingConcepts || []).map((concept) => (
+                <li key={`miss-${concept}`}>Missing concept: {concept}</li>
+              ))}
+            </Box>
+          </Paper>
+        </Grid>
+      </Grid>
 
       {evaluation.improvedAnswer && (
-        <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-4">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase text-indigo-800">
-            <Lightbulb className="h-4 w-4" />
-            <span>Improved Sample Answer</span>
-          </div>
-          <p className="mt-2 text-sm leading-relaxed text-slate-800">{evaluation.improvedAnswer}</p>
-        </div>
+        <Alert icon={<Lightbulb size={16} />} severity="info" variant="outlined">
+          <Typography variant="caption" fontWeight={700} display="block" sx={{ mb: 0.5, textTransform: 'uppercase' }}>
+            Improved Sample Answer
+          </Typography>
+          <Typography variant="body2">{evaluation.improvedAnswer}</Typography>
+        </Alert>
       )}
 
-      <div className="flex justify-end gap-3 pt-2">
+      <Stack direction="row" justifyContent="flex-end" spacing={1.5} sx={{ pt: 1 }}>
         {hasMoreQuestions ? (
           <Button onClick={onNextQuestion}>Next Question</Button>
         ) : (
@@ -136,7 +165,7 @@ export default function EvaluationPanel({
             Complete Interview
           </Button>
         )}
-      </div>
-    </section>
+      </Stack>
+    </Stack>
   );
 }

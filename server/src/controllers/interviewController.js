@@ -76,8 +76,8 @@ export const interviewController = {
     res.setHeader('X-Accel-Buffering', 'no');
     if (res.flushHeaders) res.flushHeaders();
 
-    req.on('close', () => {
-      if (!streamClosed) {
+    res.on('close', () => {
+      if (!res.writableEnded && !streamClosed) {
         abortController.abort();
       }
     });
@@ -92,6 +92,7 @@ export const interviewController = {
       const result = await interviewService.streamNextQuestion({
         id: req.params.id,
         userId: req.user.id,
+        requestId: req.requestId,
         signal: abortController.signal,
         onToken: (token) => writeEvent('token', { token }),
       });
@@ -102,11 +103,16 @@ export const interviewController = {
     } catch (error) {
       streamClosed = true;
       if (!abortController.signal.aborted) {
+        const isSafeCode = typeof error.code === 'string' && error.code.length > 0;
         writeEvent('error', {
+          code: isSafeCode ? error.code : 'AI_UNAVAILABLE',
           message:
             error.statusCode && error.statusCode < 500
               ? error.message
-              : 'Unable to generate the next question right now.',
+              : isSafeCode
+                ? error.message
+                : 'Unable to generate the next question right now.',
+          retryable: typeof error.retryable === 'boolean' ? error.retryable : true,
         });
       }
       if (!res.writableEnded) res.end();
@@ -118,6 +124,7 @@ export const interviewController = {
       const result = await interviewService.submitAnswer({
         id: req.params.id,
         userId: req.user.id,
+        requestId: req.requestId,
         ...req.body,
       });
       return sendSuccess(res, {
@@ -134,7 +141,11 @@ export const interviewController = {
 
   async finish(req, res, next) {
     try {
-      const interview = await interviewService.finishInterview(req.params.id, req.user.id);
+      const interview = await interviewService.finishInterview(
+        req.params.id,
+        req.user.id,
+        req.requestId
+      );
       return sendSuccess(res, {
         message: 'Interview completed successfully',
         data: { interview },
@@ -146,9 +157,29 @@ export const interviewController = {
 
   async getReport(req, res, next) {
     try {
-      const reportData = await interviewService.getInterviewReport(req.params.id, req.user.id);
+      const reportData = await interviewService.getInterviewReport(
+        req.params.id,
+        req.user.id,
+        req.requestId
+      );
       return sendSuccess(res, {
         message: 'Interview report retrieved successfully',
+        data: reportData,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async retryReport(req, res, next) {
+    try {
+      const reportData = await interviewService.retryReport(
+        req.params.id,
+        req.user.id,
+        req.requestId
+      );
+      return sendSuccess(res, {
+        message: 'Interview report generated successfully',
         data: reportData,
       });
     } catch (error) {

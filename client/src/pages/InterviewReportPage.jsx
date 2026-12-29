@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import MuiButton from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Grid from '@mui/material/Grid';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { AlertTriangle, ArrowLeft, CheckCircle2, RefreshCw } from 'lucide-react';
 import { interviewApi } from '../api/interviewApi.js';
 import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
@@ -38,21 +46,22 @@ export default function InterviewReportPage() {
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
-        <p className="text-sm font-semibold text-rose-800">{error}</p>
-        <div className="mt-4 flex justify-center gap-3">
-          <Button variant="secondary" onClick={loadReport}>
-            <RefreshCw className="h-4 w-4" />
-            <span>Retry</span>
-          </Button>
-          <Link
-            to="/history"
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Back to History
-          </Link>
-        </div>
-      </div>
+      <Alert
+        severity="error"
+        action={
+          <Stack direction="row" spacing={1}>
+            <Button variant="secondary" size="small" onClick={loadReport}>
+              <RefreshCw size={14} />
+              <span>Retry</span>
+            </Button>
+            <MuiButton component={Link} to="/history" variant="outlined" size="small">
+              Back to History
+            </MuiButton>
+          </Stack>
+        }
+      >
+        {error}
+      </Alert>
     );
   }
 
@@ -60,117 +69,129 @@ export default function InterviewReportPage() {
   const report = data?.report;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <Link
-          to="/history"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Interview History</span>
-        </Link>
-      </div>
+    <Stack spacing={3}>
+      <MuiButton
+        component={Link}
+        to="/history"
+        variant="text"
+        size="small"
+        startIcon={<ArrowLeft size={16} />}
+        sx={{ alignSelf: 'flex-start', color: 'text.secondary' }}
+      >
+        Back to Interview History
+      </MuiButton>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+      <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+        <Typography variant="caption" fontWeight={700} color="primary.light" sx={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
           Final Performance Report
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">{interview?.title}</h1>
-        <p className="mt-1 text-xs text-slate-500">
+        </Typography>
+        <Typography variant="h5" fontWeight={700} sx={{ mt: 0.5 }}>
+          {interview?.title}
+        </Typography>
+        <Typography variant="caption" color="text.secondary">
           {interview?.jobRole} · {interview?.interviewType} · {interview?.difficulty}
-        </p>
-        <p className="mt-4 text-sm leading-relaxed text-slate-700">{report?.summary}</p>
-      </section>
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 2, lineHeight: 1.7 }}>
+          {report?.summary}
+        </Typography>
+      </Paper>
 
-      <ScoreSummaryCards
-        overallScore={report?.overallScore}
-        categoryScores={report?.categoryScores}
-      />
+      <ScoreSummaryCards overallScore={report?.overallScore} categoryScores={report?.categoryScores} />
 
-      <CategoryCharts
-        categoryScores={report?.categoryScores}
-        questions={interview?.questions || []}
-      />
+      <CategoryCharts categoryScores={report?.categoryScores} questions={interview?.questions || []} />
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-bold text-emerald-800">
-            <CheckCircle2 className="h-4 w-4" />
-            <span>Strengths</span>
-          </div>
-          <ul className="mt-3 list-disc space-y-1.5 pl-4 text-sm text-slate-700">
-            {(report?.strengths || []).map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12, md: 4 }}>
+          <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, height: '100%' }}>
+            <Stack direction="row" spacing={1} alignItems="center" color="success.main">
+              <CheckCircle2 size={16} />
+              <Typography variant="subtitle2" fontWeight={700}>
+                Strengths
+              </Typography>
+            </Stack>
+            <Box component="ul" sx={{ pl: 2.5, mt: 1.5, mb: 0, fontSize: '0.875rem' }}>
+              {(report?.strengths || []).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </Box>
+          </Paper>
+        </Grid>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-bold text-amber-800">
-            <AlertTriangle className="h-4 w-4" />
-            <span>Weaknesses</span>
-          </div>
-          <ul className="mt-3 list-disc space-y-1.5 pl-4 text-sm text-slate-700">
-            {(report?.weaknesses || []).map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
+        <Grid size={{ xs: 12, md: 4 }}>
+          <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, height: '100%' }}>
+            <Stack direction="row" spacing={1} alignItems="center" color="warning.main">
+              <AlertTriangle size={16} />
+              <Typography variant="subtitle2" fontWeight={700}>
+                Weaknesses
+              </Typography>
+            </Stack>
+            <Box component="ul" sx={{ pl: 2.5, mt: 1.5, mb: 0, fontSize: '0.875rem' }}>
+              {(report?.weaknesses || []).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </Box>
+          </Paper>
+        </Grid>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-bold text-slate-900">Missing Concepts</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {(report?.missingConcepts || []).length === 0 ? (
-              <p className="text-xs text-slate-400">No missing concepts flagged.</p>
-            ) : (
-              report.missingConcepts.map((concept) => (
-                <span
-                  key={concept}
-                  className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800"
-                >
-                  {concept}
-                </span>
-              ))
-            )}
-          </div>
-        </section>
-      </div>
+        <Grid size={{ xs: 12, md: 4 }}>
+          <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3, height: '100%' }}>
+            <Typography variant="subtitle2" fontWeight={700}>
+              Missing Concepts
+            </Typography>
+            <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 1.5 }}>
+              {(report?.missingConcepts || []).length === 0 ? (
+                <Typography variant="caption" color="text.secondary">
+                  No missing concepts flagged.
+                </Typography>
+              ) : (
+                report.missingConcepts.map((concept) => (
+                  <Chip key={concept} size="small" color="warning" variant="outlined" label={concept} />
+                ))
+              )}
+            </Stack>
+          </Paper>
+        </Grid>
+      </Grid>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-bold text-slate-900">Question-Wise Evaluation</h2>
-        <div className="space-y-4">
+      <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+        <Typography variant="h6" fontWeight={700} sx={{ mb: 2 }}>
+          Question-Wise Evaluation
+        </Typography>
+        <Stack spacing={2}>
           {(interview?.questions || []).map((q) => (
-            <div key={q.id} className="rounded-xl border border-slate-200 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-900">
+            <Paper key={q.id} variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+                <Typography variant="body2" fontWeight={600}>
                   Q{q.order}: {q.question}
-                </p>
-                <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
-                  {Math.round(q.answer?.evaluation?.overallScore ?? 0)}%
-                </span>
-              </div>
+                </Typography>
+                <Chip
+                  size="small"
+                  color="primary"
+                  label={`${Math.round(q.answer?.evaluation?.overallScore ?? 0)}%`}
+                />
+              </Stack>
               {q.answer?.answerText && (
-                <p className="mt-2 text-xs text-slate-600">
-                  <span className="font-semibold text-slate-700">Your Answer:</span>{' '}
-                  {q.answer.answerText}
-                </p>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                  <strong>Your Answer:</strong> {q.answer.answerText}
+                </Typography>
               )}
               {q.answer?.evaluation?.improvedAnswer && (
-                <p className="mt-2 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-700">
-                  <span className="font-semibold text-indigo-700">Suggested Improvement:</span>{' '}
-                  {q.answer.evaluation.improvedAnswer}
-                </p>
+                <Alert severity="info" variant="outlined" sx={{ mt: 1.5, py: 0.5 }}>
+                  <Typography variant="caption">
+                    <strong>Suggested Improvement:</strong> {q.answer.evaluation.improvedAnswer}
+                  </Typography>
+                </Alert>
               )}
-            </div>
+            </Paper>
           ))}
-        </div>
-      </section>
+        </Stack>
+      </Paper>
 
       <LearningRoadmap
         recommendations={report?.recommendations || []}
         recommendedTopics={report?.recommendedTopics || []}
         learningRoadmap={report?.learningRoadmap || []}
       />
-    </div>
+    </Stack>
   );
 }

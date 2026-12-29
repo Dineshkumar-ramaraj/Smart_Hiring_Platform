@@ -38,5 +38,11 @@ router.post(
   interviewController.finish
 );
 router.get('/:id/report', validateRequest(interviewIdParamSchema), interviewController.getReport);
+router.post(
+  '/:id/report/retry',
+  aiRateLimiter,
+  validateRequest(interviewIdParamSchema),
+  interviewController.retryReport
+);
 
 export default router;

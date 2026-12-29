@@ -9,4 +9,4 @@ def test_health_endpoint():
     payload = response.json()
     assert payload["status"] == "ok"
     assert payload["service"] == "ai-mock-practice-ai-service"
-    assert payload["provider"] == "mock"
+    assert payload["provider"] == "openai"

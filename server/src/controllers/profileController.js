@@ -1,4 +1,5 @@
 import { profileService } from '../services/profileService.js';
+import { env } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { AUTH_COOKIE_NAME } from '../utils/jwt.js';
 
@@ -62,6 +63,7 @@ export const profileController = {
       await profileService.deleteAccount(req.user.id);
       res.clearCookie(AUTH_COOKIE_NAME, {
         httpOnly: true,
+        secure: env.NODE_ENV === 'production',
         sameSite: 'lax',
         path: '/',
       });

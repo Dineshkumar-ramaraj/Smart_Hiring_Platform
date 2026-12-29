@@ -76,7 +76,7 @@ def test_all_ai_endpoints_reject_invalid_internal_secret():
 
 @pytest.mark.asyncio
 async def test_llm_client_retries_and_recovers():
-    settings = Settings(LLM_PROVIDER="mock", LLM_MAX_RETRIES=2, LLM_TIMEOUT=5.0)
+    settings = Settings(LLM_PROVIDER="openai", LLM_API_KEY="test-key", LLM_MAX_RETRIES=2, LLM_TIMEOUT=5.0)
     provider = FailingProvider(fail_times=2)
     client = LLMClient(provider=provider, settings=settings)
 
@@ -87,7 +87,7 @@ async def test_llm_client_retries_and_recovers():
 
 @pytest.mark.asyncio
 async def test_malformed_llm_output_raises_validation_error():
-    settings = Settings(LLM_PROVIDER="mock", LLM_MAX_RETRIES=0)
+    settings = Settings(LLM_PROVIDER="openai", LLM_API_KEY="test-key", LLM_MAX_RETRIES=0)
     client = LLMClient(provider=MalformedProvider(), settings=settings)
     service = ResumeService(llm_client=client)
 

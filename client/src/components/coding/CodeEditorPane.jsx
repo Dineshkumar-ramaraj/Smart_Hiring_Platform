@@ -1,5 +1,13 @@
 import Editor from '@monaco-editor/react';
+import Box from '@mui/material/Box';
+import FormControl from '@mui/material/FormControl';
+import MenuItem from '@mui/material/MenuItem';
+import Paper from '@mui/material/Paper';
+import Select from '@mui/material/Select';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import { Play, RotateCcw, Send } from 'lucide-react';
+import { useColorMode } from '../../theme/ThemeContext.jsx';
 import Button from '../common/Button.jsx';
 
 const LANGUAGE_LABELS = {
@@ -23,59 +31,61 @@ export default function CodeEditorPane({
   running = false,
   submitting = false,
 }) {
+  const { mode } = useColorMode();
+
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
-        <div className="flex items-center gap-3">
-          <label htmlFor="code-language" className="text-xs font-semibold text-slate-600">
+    <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+      <Stack
+        direction="row"
+        flexWrap="wrap"
+        alignItems="center"
+        justifyContent="space-between"
+        gap={1.5}
+        sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: 'divider', bgcolor: 'background.default' }}
+      >
+        <Stack direction="row" spacing={1.5} alignItems="center">
+          <Typography variant="caption" fontWeight={600} color="text.secondary">
             Language
-          </label>
-          <select
-            id="code-language"
-            value={language}
-            onChange={(e) => onLanguageChange(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 outline-none focus:border-indigo-500"
-          >
-            {languages.map((lang) => (
-              <option key={lang} value={lang}>
-                {LANGUAGE_LABELS[lang] || lang}
-              </option>
-            ))}
-          </select>
+          </Typography>
+          <FormControl size="small" sx={{ minWidth: 165 }}>
+            <Select
+              id="code-language"
+              inputProps={{ 'aria-label': 'Language' }}
+              value={language}
+              onChange={(e) => onLanguageChange(e.target.value)}
+            >
+              {languages.map((lang) => (
+                <MenuItem key={lang} value={lang}>
+                  {LANGUAGE_LABELS[lang] || lang}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
 
-          <button
-            type="button"
-            onClick={onResetCode}
-            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
+          <Button variant="ghost" size="small" onClick={onResetCode}>
+            <RotateCcw size={14} />
             <span>Reset</span>
-          </button>
-        </div>
+          </Button>
+        </Stack>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            loading={running}
-            disabled={submitting}
-            onClick={onRun}
-          >
-            <Play className="h-3.5 w-3.5 text-indigo-600" />
+        <Stack direction="row" spacing={1}>
+          <Button variant="secondary" size="small" loading={running} disabled={submitting} onClick={onRun}>
+            <Play size={14} />
             <span>Run Sample</span>
           </Button>
-          <Button loading={submitting} disabled={running} onClick={onSubmit}>
-            <Send className="h-3.5 w-3.5" />
+          <Button size="small" loading={submitting} disabled={running} onClick={onSubmit}>
+            <Send size={14} />
             <span>Submit Solution</span>
           </Button>
-        </div>
-      </div>
+        </Stack>
+      </Stack>
 
-      <div className="h-[420px] w-full">
+      <Box sx={{ height: 420, width: '100%' }}>
         <Editor
           height="100%"
           language={language}
           value={code}
-          theme="vs-light"
+          theme={mode === 'dark' ? 'vs-dark' : 'vs-light'}
           onChange={(val) => onCodeChange(val ?? '')}
           options={{
             minimap: { enabled: false },
@@ -85,7 +95,7 @@ export default function CodeEditorPane({
             tabSize: 2,
           }}
         />
-      </div>
-    </section>
+      </Box>
+    </Paper>
   );
 }

@@ -24,6 +24,7 @@ describe('Interview Pages (Phase 5)', () => {
       <MemoryRouter initialEntries={['/interviews/create']}>
         <Routes>
           <Route path="/interviews/create" element={<CreateInterviewPage />} />
+          <Route path="/interviews/:id/lobby" element={<div>Live Session Screen</div>} />
           <Route path="/interviews/:id" element={<div>Live Session Screen</div>} />
         </Routes>
       </MemoryRouter>

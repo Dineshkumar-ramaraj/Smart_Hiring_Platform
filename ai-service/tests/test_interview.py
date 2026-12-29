@@ -46,9 +46,7 @@ def test_generate_question_and_evaluate_answer():
     assert "technical_accuracy" in e_body["evaluation"]["dimension_scores"]
 
 
-def test_stream_interview_question_sse(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "mock")
-    get_settings.cache_clear()
+def test_stream_interview_question_sse():
     client = TestClient(app)
     secret = get_settings().ai_internal_secret
 

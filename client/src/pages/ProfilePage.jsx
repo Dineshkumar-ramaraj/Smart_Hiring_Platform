@@ -1,6 +1,15 @@
 import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import Box from '@mui/material/Box';
+import FormControl from '@mui/material/FormControl';
+import InputLabel from '@mui/material/InputLabel';
+import MenuItem from '@mui/material/MenuItem';
+import Paper from '@mui/material/Paper';
+import Select from '@mui/material/Select';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import toast from 'react-hot-toast';
 import { profileApi } from '../api/profileApi.js';
 import { useAuth } from '../hooks/useAuth.js';
@@ -14,6 +23,7 @@ export default function ProfilePage() {
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
@@ -67,71 +77,78 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-      <h1 className="text-xl font-bold text-slate-900">Candidate Profile</h1>
-      <p className="mt-1 text-sm text-slate-600">
+    <Paper variant="outlined" sx={{ p: { xs: 3, md: 4 }, borderRadius: 3 }}>
+      <Typography variant="h5" fontWeight={700}>
+        Candidate Profile
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
         Customize your experience level, target roles, and technical stack.
-      </p>
+      </Typography>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-5" noValidate>
-        <FormInput
-          id="profile-name"
-          label="Full name"
-          error={errors.name?.message}
-          {...register('name')}
-        />
+      <Box component="form" onSubmit={handleSubmit(onSubmit)} noValidate sx={{ mt: 3 }}>
+        <Stack spacing={2.5} maxWidth={640}>
+          <FormInput
+            id="profile-name"
+            label="Full name"
+            error={errors.name?.message}
+            {...register('name')}
+          />
 
-        <div className="space-y-1.5">
-          <label htmlFor="profile-level" className="block text-sm font-medium text-slate-700">
-            Experience level
-          </label>
-          <select
-            id="profile-level"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
-            {...register('experienceLevel')}
-          >
-            <option value="BEGINNER">Beginner</option>
-            <option value="INTERMEDIATE">Intermediate</option>
-            <option value="ADVANCED">Advanced</option>
-          </select>
-        </div>
+          <FormControl size="small" fullWidth>
+            <InputLabel id="profile-level-label">Experience level</InputLabel>
+            <Controller
+              name="experienceLevel"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  labelId="profile-level-label"
+                  id="profile-level"
+                  label="Experience level"
+                  {...field}
+                >
+                  <MenuItem value="BEGINNER">Beginner</MenuItem>
+                  <MenuItem value="INTERMEDIATE">Intermediate</MenuItem>
+                  <MenuItem value="ADVANCED">Advanced</MenuItem>
+                </Select>
+              )}
+            />
+          </FormControl>
 
-        <FormInput
-          id="profile-roles"
-          label="Preferred job roles (comma-separated)"
-          placeholder="Full Stack Developer, Backend Engineer"
-          error={errors.preferredRolesText?.message}
-          {...register('preferredRolesText')}
-        />
+          <FormInput
+            id="profile-roles"
+            label="Preferred job roles (comma-separated)"
+            placeholder="Full Stack Developer, Backend Engineer"
+            error={errors.preferredRolesText?.message}
+            {...register('preferredRolesText')}
+          />
 
-        <FormInput
-          id="profile-skills"
-          label="Technical skills (comma-separated)"
-          placeholder="React, Node.js, PostgreSQL, Python"
-          error={errors.technicalSkillsText?.message}
-          {...register('technicalSkillsText')}
-        />
+          <FormInput
+            id="profile-skills"
+            label="Technical skills (comma-separated)"
+            placeholder="React, Node.js, PostgreSQL, Python"
+            error={errors.technicalSkillsText?.message}
+            {...register('technicalSkillsText')}
+          />
 
-        <div className="space-y-1.5">
-          <label htmlFor="profile-bio" className="block text-sm font-medium text-slate-700">
-            Short bio
-          </label>
-          <textarea
+          <TextField
             id="profile-bio"
+            label="Short bio"
+            multiline
             rows={3}
-            className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+            fullWidth
             placeholder="Share your background and interview goals..."
+            error={Boolean(errors.bio?.message)}
+            helperText={errors.bio?.message}
             {...register('bio')}
           />
-          {errors.bio?.message && (
-            <p className="text-xs font-medium text-rose-600">{errors.bio.message}</p>
-          )}
-        </div>
 
-        <Button type="submit" loading={isSubmitting}>
-          Save Profile
-        </Button>
-      </form>
-    </div>
+          <Box>
+            <Button type="submit" loading={isSubmitting}>
+              Save Profile
+            </Button>
+          </Box>
+        </Stack>
+      </Box>
+    </Paper>
   );
 }

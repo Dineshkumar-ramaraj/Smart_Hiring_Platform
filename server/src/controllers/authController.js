@@ -1,4 +1,5 @@
 import { authService } from '../services/authService.js';
+import { env } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { AUTH_COOKIE_NAME, getAuthCookieOptions } from '../utils/jwt.js';
 
@@ -47,6 +48,7 @@ export const authController = {
       await authService.logout(req.session?.tokenId);
       res.clearCookie(AUTH_COOKIE_NAME, {
         httpOnly: true,
+        secure: env.NODE_ENV === 'production',
         sameSite: 'lax',
         path: '/',
       });

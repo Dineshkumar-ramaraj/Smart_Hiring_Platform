@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import toast from 'react-hot-toast';
 import { interviewApi } from '../api/interviewApi.js';
 import { resumeApi } from '../api/resumeApi.js';
@@ -10,6 +13,7 @@ export default function CreateInterviewPage() {
   const navigate = useNavigate();
   const [resumes, setResumes] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [createdInterviewId, setCreatedInterviewId] = useState(null);
 
   useEffect(() => {
     resumeApi
@@ -20,31 +24,43 @@ export default function CreateInterviewPage() {
 
   async function handleCreate(payload) {
     setSubmitting(true);
+    let interviewId = createdInterviewId;
     try {
-      const createRes = await interviewApi.create(payload);
-      const interview = createRes.data?.interview;
-      await interviewApi.start(interview.id);
-      toast.success('Interview started!');
-      navigate(`/interviews/${interview.id}`);
+      if (!interviewId) {
+        const createRes = await interviewApi.create(payload);
+        interviewId = createRes.data?.interview?.id || null;
+        setCreatedInterviewId(interviewId);
+      }
+      if (!interviewId) {
+        throw new Error('Interview could not be created');
+      }
+      await interviewApi.start(interviewId);
+      toast.success('Interview ready — enter the lobby!');
+      navigate(`/interviews/${interviewId}/lobby`);
     } catch (error) {
       toast.error(getFriendlyErrorMessage(error, 'Failed to configure interview'));
+      if (interviewId) {
+        navigate(`/interviews/${interviewId}/lobby`);
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900">Configure AI Mock Interview</h1>
-        <p className="mt-1 text-sm text-slate-600">
+    <Stack spacing={3}>
+      <Paper variant="outlined" sx={{ p: 3, borderRadius: 3 }}>
+        <Typography variant="h5" fontWeight={700}>
+          Configure AI Mock Interview
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           Tailor your interview type, difficulty, technologies, and optional resume context.
-        </p>
-      </section>
+        </Typography>
+      </Paper>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <Paper variant="outlined" sx={{ p: { xs: 3, md: 4 }, borderRadius: 3 }}>
         <InterviewConfigForm resumes={resumes} onSubmit={handleCreate} submitting={submitting} />
-      </section>
-    </div>
+      </Paper>
+    </Stack>
   );
 }

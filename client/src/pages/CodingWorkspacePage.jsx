@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import Alert from '@mui/material/Alert';
+import MuiButton from '@mui/material/Button';
+import Grid from '@mui/material/Grid';
+import Stack from '@mui/material/Stack';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { codingApi } from '../api/codingApi.js';
@@ -15,15 +19,19 @@ export default function CodingWorkspacePage() {
   const { id } = useParams();
   const [problem, setProblem] = useState(null);
   const [language, setLanguage] = useState('python');
-  const [code, setCode] = useState('');
+  const [codeByLang, setCodeByLang] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [running, setRunning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [executionResult, setExecutionResult] = useState(null);
+  const [submissionId, setSubmissionId] = useState(null);
   const [resultMode, setResultMode] = useState('run');
   const [codeReview, setCodeReview] = useState(null);
   const [reviewUnavailable, setReviewUnavailable] = useState(false);
+  const [retryingReview, setRetryingReview] = useState(false);
+
+  const code = codeByLang[language] ?? problem?.starterCode?.[language] ?? '';
 
   const loadProblem = useCallback(async () => {
     setLoading(true);
@@ -34,7 +42,7 @@ export default function CodingWorkspacePage() {
       setProblem(data);
       const defaultLang = data?.supportedLanguages?.[0] || 'python';
       setLanguage(defaultLang);
-      setCode(data?.starterCode?.[defaultLang] || '');
+      setCodeByLang(data?.starterCode ? { ...data.starterCode } : {});
     } catch (err) {
       setError(getFriendlyErrorMessage(err, 'Unable to load coding problem'));
     } finally {
@@ -48,11 +56,22 @@ export default function CodingWorkspacePage() {
 
   function handleLanguageChange(nextLang) {
     setLanguage(nextLang);
-    setCode(problem?.starterCode?.[nextLang] || '');
+    setCodeByLang((prev) =>
+      Object.prototype.hasOwnProperty.call(prev, nextLang)
+        ? prev
+        : { ...prev, [nextLang]: problem?.starterCode?.[nextLang] || '' }
+    );
+  }
+
+  function handleCodeChange(nextCode) {
+    setCodeByLang((prev) => ({ ...prev, [language]: nextCode }));
   }
 
   function handleResetCode() {
-    setCode(problem?.starterCode?.[language] || '');
+    setCodeByLang((prev) => ({
+      ...prev,
+      [language]: problem?.starterCode?.[language] || '',
+    }));
     toast.success('Reset to starter code');
   }
 
@@ -66,8 +85,19 @@ export default function CodingWorkspacePage() {
         language,
         sourceCode: code,
       });
-      setExecutionResult(res.data);
-      toast.success('Sample tests completed');
+      const data = res.data;
+      setExecutionResult(data);
+      if (data?.executionStatus === 'ACCEPTED') {
+        toast.success('All sample tests passed!');
+      } else if (data?.executionStatus === 'COMPILATION_ERROR') {
+        toast.error('Compilation error — check the test output below.');
+      } else if (data?.executionStatus === 'RUNTIME_ERROR') {
+        toast.error('Runtime error — check stderr output below.');
+      } else if (data?.executionStatus === 'TIME_LIMIT_EXCEEDED') {
+        toast.error('Time limit exceeded.');
+      } else {
+        toast.error('Some sample tests failed.');
+      }
     } catch (err) {
       toast.error(getFriendlyErrorMessage(err, 'Code execution failed'));
     } finally {
@@ -79,6 +109,7 @@ export default function CodingWorkspacePage() {
     setSubmitting(true);
     setExecutionResult(null);
     setCodeReview(null);
+    setSubmissionId(null);
     setReviewUnavailable(false);
     setResultMode('submit');
     try {
@@ -89,17 +120,36 @@ export default function CodingWorkspacePage() {
       });
       const submission = res.data?.submission;
       setExecutionResult(submission);
+      setSubmissionId(submission?.id || null);
       setCodeReview(submission?.evaluation || null);
       setReviewUnavailable(Boolean(res.data?.reviewUnavailable));
-      toast.success(
-        submission?.executionStatus === 'ACCEPTED'
-          ? 'All test cases passed!'
-          : 'Submission evaluated'
-      );
+      if (submission?.executionStatus === 'ACCEPTED') {
+        toast.success('All test cases passed!');
+      } else {
+        toast.error(`Submission finished: ${submission?.executionStatus || 'FAILED'}`);
+      }
     } catch (err) {
       toast.error(getFriendlyErrorMessage(err, 'Failed to submit solution'));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleRetryReview() {
+    if (!submissionId) return;
+    setRetryingReview(true);
+    try {
+      const res = await codingApi.retryReview(submissionId);
+      const submission = res.data?.submission;
+      setCodeReview(submission?.evaluation || null);
+      setReviewUnavailable(Boolean(res.data?.reviewUnavailable));
+      if (submission?.evaluation) {
+        toast.success('AI code review generated!');
+      }
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, 'Unable to generate AI code review right now'));
+    } finally {
+      setRetryingReview(false);
     }
   }
 
@@ -109,51 +159,63 @@ export default function CodingWorkspacePage() {
 
   if (error) {
     return (
-      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
-        <p className="text-sm font-semibold text-rose-800">{error}</p>
-        <Button variant="secondary" className="mt-4" onClick={loadProblem}>
-          <RefreshCw className="h-4 w-4" />
-          <span>Retry</span>
-        </Button>
-      </div>
+      <Alert
+        severity="error"
+        action={
+          <Button variant="secondary" onClick={loadProblem}>
+            <RefreshCw size={14} />
+            <span>Retry</span>
+          </Button>
+        }
+      >
+        {error}
+      </Alert>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <Link
-          to="/coding"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Coding Problems</span>
-        </Link>
-      </div>
+    <Stack spacing={2.5}>
+      <MuiButton
+        component={Link}
+        to="/coding"
+        variant="text"
+        size="small"
+        startIcon={<ArrowLeft size={16} />}
+        sx={{ alignSelf: 'flex-start', color: 'text.secondary' }}
+      >
+        Back to Coding Problems
+      </MuiButton>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-5">
+      <Grid container spacing={2.5}>
+        <Grid size={{ xs: 12, lg: 5 }}>
           <ProblemPane problem={problem} />
-        </div>
+        </Grid>
 
-        <div className="space-y-6 lg:col-span-7">
-          <CodeEditorPane
-            languages={problem?.supportedLanguages || ['python', 'javascript', 'java', 'cpp']}
-            language={language}
-            onLanguageChange={handleLanguageChange}
-            code={code}
-            onCodeChange={setCode}
-            onResetCode={handleResetCode}
-            onRun={handleRunSample}
-            onSubmit={handleSubmitSolution}
-            running={running}
-            submitting={submitting}
-          />
+        <Grid size={{ xs: 12, lg: 7 }}>
+          <Stack spacing={2.5}>
+            <CodeEditorPane
+              languages={problem?.supportedLanguages || ['python', 'javascript', 'java', 'cpp']}
+              language={language}
+              onLanguageChange={handleLanguageChange}
+              code={code}
+              onCodeChange={handleCodeChange}
+              onResetCode={handleResetCode}
+              onRun={handleRunSample}
+              onSubmit={handleSubmitSolution}
+              running={running}
+              submitting={submitting}
+            />
 
-          <TestResultsPanel result={executionResult} mode={resultMode} />
-          <CodeReviewPanel review={codeReview} reviewUnavailable={reviewUnavailable} />
-        </div>
-      </div>
-    </div>
+            <TestResultsPanel result={executionResult} mode={resultMode} />
+            <CodeReviewPanel
+              review={codeReview}
+              reviewUnavailable={reviewUnavailable}
+              onRetry={submissionId ? handleRetryReview : undefined}
+              retrying={retryingReview}
+            />
+          </Stack>
+        </Grid>
+      </Grid>
+    </Stack>
   );
 }

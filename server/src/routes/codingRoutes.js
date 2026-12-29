@@ -30,5 +30,11 @@ router.get(
   validateRequest(submissionIdParamSchema),
   codingController.getSubmission
 );
+router.post(
+  '/submissions/:id/review/retry',
+  aiRateLimiter,
+  validateRequest(submissionIdParamSchema),
+  codingController.retryReview
+);
 
 export default router;

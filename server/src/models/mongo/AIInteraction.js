@@ -7,7 +7,7 @@ const aiInteractionSchema = new mongoose.Schema(
     taskType: {
       type: String,
       required: true,
-      enum: ['RESUME_PARSE', 'QUESTION_GEN', 'ANSWER_EVAL', 'CODE_REVIEW', 'REPORT_GEN'],
+      enum: ['RESUME_PARSE', 'QUESTION_GEN', 'ANSWER_EVAL', 'CODE_REVIEW', 'REPORT_GEN', 'PROBLEM_GEN'],
     },
     provider: { type: String, required: true },
     model: { type: String, required: true },

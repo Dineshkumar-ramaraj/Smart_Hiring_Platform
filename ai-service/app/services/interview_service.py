@@ -1,7 +1,12 @@
+from __future__ import annotations
+
 import json
+import re
 from collections.abc import AsyncIterator
+from app.core.exceptions import LLMError, LLMInvalidResponseError
 from app.core.sanitization import sanitize_untrusted_text
 from app.llm.client import LLMClient
+from app.llm.json_parser import parse_llm_json
 from app.prompts.interview.evaluation_prompt import (
     ANSWER_EVALUATION_SYSTEM_PROMPT,
     PROMPT_VERSION as EVAL_PROMPT_VERSION,
@@ -24,6 +29,7 @@ from app.schemas.interview import (
 )
 
 STREAM_METADATA_DELIMITER = "---METADATA---"
+_DELIMITER_RE = re.compile(r"-{2,}\s*METADATA\s*-{2,}", re.IGNORECASE)
 
 
 class InterviewAIService:
@@ -61,28 +67,44 @@ class InterviewAIService:
         self, payload: InterviewQuestionRequest
     ) -> InterviewQuestionResponse:
         user_prompt = self._build_question_prompt(payload)
-        raw = await self.llm_client.generate_json(
+        result = await self.llm_client.generate_json_with_meta(
             system_prompt=INTERVIEW_QUESTION_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.4,
         )
-        validated = InterviewQuestionData.model_validate(raw)
+        validated = InterviewQuestionData.model_validate(result.data)
 
         return InterviewQuestionResponse(
             question_data=validated,
             metadata=AIMetadata(
-                provider=self.llm_client.provider.provider_name,
-                model=self.llm_client.settings.llm_model,
+                provider=result.provider or self.llm_client.provider.provider_name,
+                model=result.model or self.llm_client.settings.llm_model,
                 prompt_version=QUESTION_PROMPT_VERSION,
+                token_usage=result.token_usage,
+                retry_count=result.retry_count,
+                latency_ms=result.latency_ms,
             ),
         )
+
+    @staticmethod
+    def _coerce_stream_metadata(
+        raw_meta: str,
+        payload: InterviewQuestionRequest,
+    ) -> dict:
+        if not raw_meta:
+            return {}
+        try:
+            parsed = parse_llm_json(raw_meta)
+            return parsed if isinstance(parsed, dict) else {}
+        except LLMInvalidResponseError:
+            return {}
 
     async def stream_question_sse(
         self, payload: InterviewQuestionRequest
     ) -> AsyncIterator[str]:
         """Stream live LLM tokens in real time, splitting question text from trailing metadata."""
         user_prompt = self._build_question_prompt(payload)
-        hold_size = len(STREAM_METADATA_DELIMITER) + 2
+        hold_size = len(STREAM_METADATA_DELIMITER) + 6
         buffer = ""
         question_parts: list[str] = []
         metadata_buffer = ""
@@ -99,8 +121,10 @@ class InterviewAIService:
                     continue
 
                 buffer += chunk
-                if STREAM_METADATA_DELIMITER in buffer:
-                    q_part, m_part = buffer.split(STREAM_METADATA_DELIMITER, 1)
+                match = _DELIMITER_RE.search(buffer)
+                if match:
+                    q_part = buffer[: match.start()]
+                    m_part = buffer[match.end() :]
                     if q_part:
                         question_parts.append(q_part)
                         yield f"event: token\ndata: {json.dumps({'token': q_part})}\n\n"
@@ -114,29 +138,55 @@ class InterviewAIService:
                     yield f"event: token\ndata: {json.dumps({'token': emit_chunk})}\n\n"
 
             if not in_metadata and buffer:
-                question_parts.append(buffer)
-                yield f"event: token\ndata: {json.dumps({'token': buffer})}\n\n"
+                match = _DELIMITER_RE.search(buffer)
+                if match:
+                    q_part = buffer[: match.start()]
+                    metadata_buffer += buffer[match.end() :]
+                    if q_part:
+                        question_parts.append(q_part)
+                        yield f"event: token\ndata: {json.dumps({'token': q_part})}\n\n"
+                else:
+                    question_parts.append(buffer)
+                    yield f"event: token\ndata: {json.dumps({'token': buffer})}\n\n"
 
             question_text = "".join(question_parts).strip()
-            if not question_text:
-                raise ValueError("LLM stream produced an empty question")
+            question_text = re.sub(r"^```(?:text|markdown)?\s*", "", question_text, flags=re.IGNORECASE)
+            question_text = re.sub(r"\s*```$", "", question_text).strip()
+            if len(question_text) < 10:
+                raise LLMInvalidResponseError(
+                    "AI stream produced an empty or incomplete question.",
+                    retryable=True,
+                    provider=self.llm_client.provider.provider_name,
+                    model=self.llm_client.settings.llm_model,
+                )
 
-            parsed_meta: dict = {}
-            raw_meta = metadata_buffer.strip()
-            if raw_meta:
-                raw_meta = raw_meta.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-                try:
-                    parsed_meta = json.loads(raw_meta)
-                except json.JSONDecodeError:
-                    parsed_meta = {}
+            parsed_meta = self._coerce_stream_metadata(metadata_buffer.strip(), payload)
+
+            raw_category = parsed_meta.get("category")
+            category = str(raw_category).strip() if isinstance(raw_category, str) and raw_category.strip() else payload.interview_type
+            if len(category) < 2:
+                category = payload.interview_type
+
+            raw_concepts = parsed_meta.get("expected_concepts")
+            concepts = (
+                [str(c).strip() for c in raw_concepts if isinstance(c, str) and c.strip()]
+                if isinstance(raw_concepts, list)
+                else []
+            )
+
+            raw_q_type = parsed_meta.get("question_type")
+            q_type = str(raw_q_type).strip().upper() if isinstance(raw_q_type, str) and raw_q_type.strip() else "TECHNICAL"
+
+            raw_follow_up = parsed_meta.get("is_follow_up", False)
+            is_follow_up = raw_follow_up if isinstance(raw_follow_up, bool) else str(raw_follow_up).strip().lower() == "true"
 
             question_data = InterviewQuestionData(
                 question=question_text,
-                category=str(parsed_meta.get("category") or payload.interview_type),
+                category=category,
                 difficulty=parsed_meta.get("difficulty") or payload.difficulty,
-                expected_concepts=parsed_meta.get("expected_concepts") or [],
-                question_type=str(parsed_meta.get("question_type") or "TECHNICAL"),
-                is_follow_up=bool(parsed_meta.get("is_follow_up", False)),
+                expected_concepts=concepts,
+                question_type=q_type,
+                is_follow_up=is_follow_up,
             )
 
             result = InterviewQuestionResponse(
@@ -148,8 +198,10 @@ class InterviewAIService:
                 ),
             )
             yield f"event: complete\ndata: {result.model_dump_json()}\n\n"
-        except Exception as exc:  # noqa: BLE001
-            yield f"event: error\ndata: {json.dumps({'message': str(exc)})}\n\n"
+        except LLMError as exc:
+            yield f"event: error\ndata: {json.dumps({'code': exc.code, 'message': exc.message, 'retryable': exc.retryable})}\n\n"
+        except Exception:  # noqa: BLE001
+            yield f"event: error\ndata: {json.dumps({'code': 'LLM_STREAM_ERROR', 'message': 'Unable to stream interview question right now.', 'retryable': True})}\n\n"
 
     async def evaluate_answer(
         self, payload: AnswerEvaluateRequest
@@ -164,18 +216,21 @@ class InterviewAIService:
             difficulty=payload.difficulty,
         )
 
-        raw = await self.llm_client.generate_json(
+        result = await self.llm_client.generate_json_with_meta(
             system_prompt=ANSWER_EVALUATION_SYSTEM_PROMPT,
             user_prompt=user_prompt,
             temperature=0.1,
         )
-        validated = AnswerEvaluationData.model_validate(raw)
+        validated = AnswerEvaluationData.model_validate(result.data)
 
         return AnswerEvaluateResponse(
             evaluation=validated,
             metadata=AIMetadata(
-                provider=self.llm_client.provider.provider_name,
-                model=self.llm_client.settings.llm_model,
+                provider=result.provider or self.llm_client.provider.provider_name,
+                model=result.model or self.llm_client.settings.llm_model,
                 prompt_version=EVAL_PROMPT_VERSION,
+                token_usage=result.token_usage,
+                retry_count=result.retry_count,
+                latency_ms=result.latency_ms,
             ),
         )

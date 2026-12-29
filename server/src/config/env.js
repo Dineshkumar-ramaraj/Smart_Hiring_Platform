@@ -34,7 +34,8 @@ const envSchema = z.object({
   AI_INTERNAL_SECRET: isTest
     ? z.string().default('test_ai_internal_secret_1234567890')
     : z.string().min(16, 'AI_INTERNAL_SECRET must be at least 16 characters'),
-  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(45000),
+  AI_STREAM_TIMEOUT_MS: z.coerce.number().int().positive().default(60000),
   JUDGE0_API_URL: z.string().optional().default(''),
   JUDGE0_API_KEY: z.string().optional().default(''),
   JUDGE0_API_HOST: z.string().optional().default(''),

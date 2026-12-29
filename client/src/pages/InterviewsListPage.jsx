@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MessageSquare, Play, Plus } from 'lucide-react';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Divider from '@mui/material/Divider';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
+import { MessageSquare, MonitorCheck, Play, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { interviewApi } from '../api/interviewApi.js';
 import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 
-const STATUS_BADGE = {
-  COMPLETED: 'bg-emerald-50 text-emerald-700',
-  IN_PROGRESS: 'bg-indigo-50 text-indigo-700',
-  INTERRUPTED: 'bg-amber-50 text-amber-700',
-  DRAFT: 'bg-slate-100 text-slate-700',
+const STATUS_COLOR = {
+  COMPLETED: 'success',
+  IN_PROGRESS: 'primary',
+  INTERRUPTED: 'warning',
+  DRAFT: 'default',
 };
 
 export default function InterviewsListPage() {
@@ -35,23 +42,32 @@ export default function InterviewsListPage() {
   }, [loadInterviews]);
 
   return (
-    <div className="space-y-6">
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">AI Mock Interviews</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Configure technical, HR, system design, or resume-tailored mock interviews.
-          </p>
-        </div>
+    <Stack spacing={3}>
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 3,
+          borderRadius: 3,
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+        }}
+      >
+        <Box>
+          <Typography variant="h5" fontWeight={700}>
+            AI Mock Interviews
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            Configure technical, HR, system design, or coding rounds in our live studio room.
+          </Typography>
+        </Box>
 
-        <Link
-          to="/interviews/create"
-          className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
-        >
-          <Plus className="h-4 w-4" />
-          <span>New Interview</span>
-        </Link>
-      </section>
+        <Button component={Link} to="/interviews/create" variant="contained" startIcon={<Plus size={16} />}>
+          New Interview
+        </Button>
+      </Paper>
 
       {loading ? (
         <LoadingSpinner label="Loading your interviews..." />
@@ -61,65 +77,77 @@ export default function InterviewsListPage() {
           title="No interviews configured yet"
           description="Create a personalized AI mock interview tailored to your target job role and stack."
           action={
-            <Link
-              to="/interviews/create"
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Start First Interview</span>
-            </Link>
+            <Button component={Link} to="/interviews/create" variant="contained" startIcon={<Plus size={16} />}>
+              Start First Interview
+            </Button>
           }
         />
       ) : (
-        <section className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {interviews.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-wrap items-center justify-between gap-4 px-6 py-4"
-            >
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-base font-semibold text-slate-900">{item.title}</h2>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      STATUS_BADGE[item.status] || 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  {item.jobRole} · {item.interviewType} · {item.difficulty} ·{' '}
-                  {item.currentQuestionOrder}/{item.totalQuestions} questions
-                </p>
-              </div>
+        <Paper variant="outlined" sx={{ borderRadius: 3, overflow: 'hidden' }}>
+          {interviews.map((item, idx) => (
+            <Box key={item.id}>
+              {idx > 0 && <Divider />}
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                alignItems={{ sm: 'center' }}
+                justifyContent="space-between"
+                spacing={2}
+                sx={{ px: 3, py: 2.25 }}
+              >
+                <Box>
+                  <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap">
+                    <Typography variant="subtitle1" fontWeight={600}>
+                      {item.title}
+                    </Typography>
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      color={STATUS_COLOR[item.status] || 'default'}
+                      label={item.status}
+                    />
+                  </Stack>
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                    {item.jobRole} · {item.interviewType} · {item.difficulty} ·{' '}
+                    {item.currentQuestionOrder}/{item.totalQuestions} questions
+                  </Typography>
+                </Box>
 
-              <div className="flex items-center gap-3">
-                {item.overallScore !== null && item.overallScore !== undefined && (
-                  <span className="text-sm font-bold text-indigo-600">
-                    {item.overallScore}%
-                  </span>
-                )}
-                {item.status === 'COMPLETED' && (
-                  <Link
-                    to={`/interviews/${item.id}/report`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                  {item.overallScore !== null && item.overallScore !== undefined && (
+                    <Chip size="small" color="primary" label={`${item.overallScore}%`} sx={{ mr: 0.5 }} />
+                  )}
+                  {item.status === 'COMPLETED' ? (
+                    <Button component={Link} to={`/interviews/${item.id}/report`} variant="contained" size="small">
+                      Report
+                    </Button>
+                  ) : (
+                    <Button
+                      component={Link}
+                      to={`/interviews/${item.id}/lobby`}
+                      variant="outlined"
+                      size="small"
+                      startIcon={<MonitorCheck size={14} />}
+                      sx={{ borderColor: 'divider', color: 'text.primary' }}
+                    >
+                      Lobby
+                    </Button>
+                  )}
+                  <Button
+                    component={Link}
+                    to={`/interviews/${item.id}`}
+                    variant={item.status === 'COMPLETED' ? 'outlined' : 'contained'}
+                    size="small"
+                    startIcon={<Play size={14} />}
+                    sx={item.status === 'COMPLETED' ? { borderColor: 'divider', color: 'text.primary' } : undefined}
                   >
-                    <span>Report</span>
-                  </Link>
-                )}
-                <Link
-                  to={`/interviews/${item.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <Play className="h-3.5 w-3.5 text-indigo-600" />
-                  <span>{item.status === 'COMPLETED' ? 'Review' : 'Continue'}</span>
-                </Link>
-              </div>
-            </div>
+                    {item.status === 'COMPLETED' ? 'Review' : 'Continue'}
+                  </Button>
+                </Stack>
+              </Stack>
+            </Box>
           ))}
-        </section>
+        </Paper>
       )}
-    </div>
+    </Stack>
   );
 }

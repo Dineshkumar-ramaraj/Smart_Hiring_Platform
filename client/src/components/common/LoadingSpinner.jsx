@@ -1,10 +1,24 @@
-import { Loader2 } from 'lucide-react';
+import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
+import Typography from '@mui/material/Typography';
 
 export default function LoadingSpinner({ label = 'Loading...' }) {
   return (
-    <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 text-slate-500">
-      <Loader2 className="h-7 w-7 animate-spin text-indigo-600" />
-      <p className="text-sm font-medium">{label}</p>
-    </div>
+    <Box
+      role="status"
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 1.5,
+        py: 6,
+      }}
+    >
+      <CircularProgress size={32} />
+      <Typography variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+    </Box>
   );
 }

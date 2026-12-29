@@ -1,4 +1,4 @@
-import http from './http.js';
+import http, { AI_REQUEST_TIMEOUT_MS } from './http.js';
 
 export const resumeApi = {
   async upload(file) {
@@ -35,9 +35,11 @@ export const resumeApi = {
   },
 
   async analyze(id, targetRole = '') {
-    const response = await http.post(`/resumes/${id}/analyze`, {
-      targetRole: targetRole || null,
-    });
+    const response = await http.post(
+      `/resumes/${id}/analyze`,
+      { targetRole: targetRole || null },
+      { timeout: AI_REQUEST_TIMEOUT_MS }
+    );
     return response.data;
   },
 

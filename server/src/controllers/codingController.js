@@ -30,6 +30,7 @@ export const codingController = {
     try {
       const problem = await codingService.generateProblem({
         userId: req.user.id,
+        requestId: req.requestId,
         ...req.body,
       });
       return sendSuccess(res, {
@@ -58,6 +59,7 @@ export const codingController = {
     try {
       const result = await codingService.submitSolution({
         userId: req.user.id,
+        requestId: req.requestId,
         ...req.body,
       });
       return sendSuccess(res, {
@@ -76,6 +78,22 @@ export const codingController = {
       return sendSuccess(res, {
         message: 'Submission retrieved successfully',
         data: { submission },
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
+
+  async retryReview(req, res, next) {
+    try {
+      const result = await codingService.retryReview(
+        req.params.id,
+        req.user.id,
+        req.requestId
+      );
+      return sendSuccess(res, {
+        message: 'AI code review generated successfully',
+        data: result,
       });
     } catch (error) {
       return next(error);

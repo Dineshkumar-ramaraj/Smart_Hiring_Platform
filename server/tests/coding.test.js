@@ -234,4 +234,30 @@ describe('Coding Practice & Judge0 API (Phase 7)', () => {
     expect(res.body.data.problem.title).toBe('Sliding Window AI Challenge');
     expect(res.body.data.problem.hiddenTestCases).toBeUndefined();
   });
+
+  it('retries AI code review for a submission whose review was unavailable', async () => {
+    storedSubmission = {
+      id: SUBMISSION_ID,
+      userId: USER_ID,
+      problemId: PROBLEM_ID,
+      interviewId: null,
+      language: 'python',
+      sourceCode: 'print("0 1")',
+      executionStatus: 'ACCEPTED',
+      passedCount: 2,
+      totalCount: 2,
+      evaluation: null,
+      submittedAt: new Date().toISOString(),
+      problem: fullProblem,
+      testResults: [],
+    };
+
+    const res = await request(app)
+      .post(`/api/code/submissions/${SUBMISSION_ID}/review/retry`)
+      .set('Cookie', authCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.reviewUnavailable).toBe(false);
+    expect(res.body.data.submission.evaluation.code_quality_score).toBe(92);
+  });
 });

@@ -9,6 +9,26 @@ import {
   streamInterviewQuestionWithAi,
 } from '../integrations/ai/aiClient.js';
 import { AppError } from '../utils/AppError.js';
+import { env } from '../config/env.js';
+
+function mapTokenUsage(meta) {
+  const usage = meta?.token_usage;
+  if (!usage) return {};
+  return {
+    promptTokens: usage.prompt_tokens || 0,
+    completionTokens: usage.completion_tokens || 0,
+    totalTokens: usage.total_tokens || 0,
+  };
+}
+
+function logAiWorkflowFailure(context, err) {
+  if (env.NODE_ENV === 'test') return;
+  console.warn(`[AI Workflow] ${context} failed`, {
+    code: err?.code || null,
+    statusCode: err?.statusCode || null,
+    message: err?.message || 'Unknown error',
+  });
+}
 
 function buildResumeContextSummary(resume) {
   if (!resume) return null;
@@ -45,55 +65,25 @@ function sanitizeInterviewDetail(interview) {
   return interview;
 }
 
-function buildFallbackReport(interview, overallScore) {
-  const evaluations = (interview.questions || [])
-    .map((q) => q.answer?.evaluation)
-    .filter(Boolean);
-
-  const strengths = Array.from(
-    new Set(evaluations.flatMap((ev) => ev.strengths || []))
-  ).slice(0, 6);
-  const weaknesses = Array.from(
-    new Set(evaluations.flatMap((ev) => ev.weaknesses || []))
-  ).slice(0, 6);
-  const missingConcepts = Array.from(
-    new Set(evaluations.flatMap((ev) => ev.missingConcepts || []))
-  ).slice(0, 8);
-
-  return {
-    overallScore,
-    categoryScores: {
-      technical: overallScore,
-      communication: overallScore,
-      problem_solving: overallScore,
-      coding: 0,
-    },
-    strengths,
-    weaknesses,
-    missingConcepts,
-    recommendations: missingConcepts.slice(0, 4).map((concept) => ({
-      title: `Review ${concept}`,
-      description: `Practice explaining ${concept} with concrete examples.`,
-      priority: 'MEDIUM',
-    })),
-    recommendedTopics: missingConcepts.slice(0, 5),
-    learningRoadmap: [],
-    summary: `Interview completed with an overall score of ${overallScore}%.`,
-  };
-}
-
-async function generateAndPersistReport(interview, userId, computedOverallScore) {
+async function generateAndPersistReport(interview, userId, computedOverallScore, requestId = null) {
   const questions = (interview.questions || []).map((q) => ({
+    id: q.id,
     order: q.order,
     question: q.question,
     category: q.category,
     difficulty: q.difficulty,
   }));
   const answers = (interview.questions || []).map((q) => ({
+    questionId: q.id,
+    order: q.order,
     answerText: q.answer?.answerText || '',
     answerMode: q.answer?.answerMode || 'TEXT',
   }));
-  const evaluations = (interview.questions || []).map((q) => q.answer?.evaluation || {});
+  const evaluations = (interview.questions || []).map((q) => ({
+    questionId: q.id,
+    order: q.order,
+    ...(q.answer?.evaluation || {}),
+  }));
   const codingResults = (interview.codingSubmissions || []).map((sub) => ({
     language: sub.language,
     executionStatus: sub.executionStatus,
@@ -103,19 +93,22 @@ async function generateAndPersistReport(interview, userId, computedOverallScore)
 
   const startedAt = Date.now();
   try {
-    const aiRes = await generateReportWithAi({
-      interview_metadata: {
-        title: interview.title,
-        jobRole: interview.jobRole,
-        interviewType: interview.interviewType,
-        difficulty: interview.difficulty,
-        totalQuestions: interview.totalQuestions,
+    const aiRes = await generateReportWithAi(
+      {
+        interview_metadata: {
+          title: interview.title,
+          jobRole: interview.jobRole,
+          interviewType: interview.interviewType,
+          difficulty: interview.difficulty,
+          totalQuestions: interview.totalQuestions,
+        },
+        questions,
+        answers,
+        evaluations,
+        coding_results: codingResults,
       },
-      questions,
-      answers,
-      evaluations,
-      coding_results: codingResults,
-    });
+      { requestId }
+    );
 
     const reportData = aiRes.report;
     const saved = await reportRepository.upsertReport({
@@ -139,18 +132,37 @@ async function generateAndPersistReport(interview, userId, computedOverallScore)
       provider: aiRes.metadata.provider,
       model: aiRes.metadata.model,
       promptVersion: aiRes.metadata.prompt_version,
+      tokenUsage: mapTokenUsage(aiRes.metadata),
       processingTimeMs: Date.now() - startedAt,
       status: 'SUCCESS',
     });
 
     return saved;
-  } catch {
-    const fallback = buildFallbackReport(interview, computedOverallScore);
-    return reportRepository.upsertReport({
-      userId,
-      interviewId: interview.id,
-      ...fallback,
-    });
+  } catch (error) {
+    const processingTimeMs = Date.now() - startedAt;
+    await Promise.allSettled([
+      aiLogRepository.recordInteraction({
+        userId,
+        interviewId: interview.id,
+        taskType: 'REPORT_GEN',
+        provider: 'unknown',
+        model: 'unknown',
+        promptVersion: 'report-gen-v1.0',
+        processingTimeMs,
+        status: error?.code === 'AI_TIMEOUT' ? 'RETRY_EXHAUSTED' : 'FAILED',
+      }),
+      aiLogRepository.recordGenerationLog({
+        taskType: 'REPORT_GEN',
+        processingTimeMs,
+        errorMetadata: {
+          code: error?.code || 'AI_UNAVAILABLE',
+          message: error?.message,
+          statusCode: error?.statusCode || 502,
+          requestId,
+        },
+      }),
+    ]);
+    throw error;
   }
 }
 
@@ -160,7 +172,7 @@ export const interviewService = {
     if (payload.useResume && payload.resumeId) {
       const resume = await resumeRepository.findByIdForUser(payload.resumeId, userId);
       if (!resume) {
-        throw new AppError('Selected resume not found', 404);
+        throw new AppError('Selected resume not found', 404, [], { code: 'NOT_FOUND', retryable: false });
       }
       validResumeId = resume.id;
     }
@@ -189,7 +201,7 @@ export const interviewService = {
   async getInterviewById(id, userId) {
     const interview = await interviewRepository.findByIdForUser(id, userId);
     if (!interview) {
-      throw new AppError('Interview not found', 404);
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
     }
     return sanitizeInterviewDetail(interview);
   },
@@ -197,10 +209,10 @@ export const interviewService = {
   async startInterview(id, userId) {
     const interview = await interviewRepository.findByIdForUser(id, userId);
     if (!interview) {
-      throw new AppError('Interview not found', 404);
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
     }
     if (interview.status === 'COMPLETED') {
-      throw new AppError('Completed interviews cannot be restarted', 400);
+      throw new AppError('Completed interviews cannot be restarted', 400, [], { retryable: false });
     }
 
     const updated =
@@ -227,21 +239,21 @@ export const interviewService = {
   async pauseInterview(id, userId) {
     const interview = await interviewRepository.findByIdForUser(id, userId);
     if (!interview) {
-      throw new AppError('Interview not found', 404);
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
     }
     if (interview.status === 'COMPLETED') {
-      throw new AppError('Completed interviews cannot be paused', 400);
+      throw new AppError('Completed interviews cannot be paused', 400, [], { retryable: false });
     }
     return interviewRepository.markInterrupted(id);
   },
 
-  async streamNextQuestion({ id, userId, signal, onToken }) {
+  async streamNextQuestion({ id, userId, signal, onToken, requestId = null }) {
     const interview = await interviewRepository.findByIdForUser(id, userId);
     if (!interview) {
-      throw new AppError('Interview not found', 404);
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
     }
     if (interview.status === 'COMPLETED') {
-      throw new AppError('Interview is already completed', 400);
+      throw new AppError('Interview is already completed', 400, [], { retryable: false });
     }
     if (interview.status === 'DRAFT' || interview.status === 'INTERRUPTED') {
       await interviewRepository.markStarted(id);
@@ -257,7 +269,9 @@ export const interviewService = {
     }
 
     if (interview.questions.length >= interview.totalQuestions) {
-      throw new AppError('All configured questions have already been generated', 400);
+      throw new AppError('All configured questions have already been generated', 400, [], {
+        retryable: false,
+      });
     }
 
     const nextOrder = interview.questions.length + 1;
@@ -272,32 +286,76 @@ export const interviewService = {
       }));
 
     const startedAt = Date.now();
-    const aiResult = await streamInterviewQuestionWithAi(
-      {
-        job_role: interview.jobRole,
-        interview_type: interview.interviewType,
-        difficulty: effectiveDifficulty,
-        resume_context: interview.useResume
-          ? buildResumeContextSummary(interview.resume)
-          : null,
-        previous_questions: previousQuestions,
-        previous_answers: previousAnswers,
-        current_question_number: nextOrder,
-        total_questions: interview.totalQuestions,
-        technologies: interview.technologies,
-      },
-      { signal, onToken }
-    );
+    let aiResult;
+    try {
+      aiResult = await streamInterviewQuestionWithAi(
+        {
+          job_role: interview.jobRole,
+          interview_type: interview.interviewType,
+          difficulty: effectiveDifficulty,
+          resume_context: interview.useResume
+            ? buildResumeContextSummary(interview.resume)
+            : null,
+          previous_questions: previousQuestions,
+          previous_answers: previousAnswers,
+          current_question_number: nextOrder,
+          total_questions: interview.totalQuestions,
+          technologies: interview.technologies,
+        },
+        { signal, onToken, requestId }
+      );
+    } catch (error) {
+      const processingTimeMs = Date.now() - startedAt;
+      if (error?.statusCode !== 499) {
+        logAiWorkflowFailure('streamNextQuestion', error);
+        await Promise.allSettled([
+          aiLogRepository.recordInteraction({
+            userId,
+            interviewId: id,
+            taskType: 'QUESTION_GEN',
+            provider: 'unknown',
+            model: 'unknown',
+            promptVersion: 'interview-question-v1.0',
+            processingTimeMs,
+            status: error?.code === 'AI_TIMEOUT' ? 'RETRY_EXHAUSTED' : 'FAILED',
+          }),
+          aiLogRepository.recordGenerationLog({
+            taskType: 'QUESTION_GEN',
+            processingTimeMs,
+            errorMetadata: {
+              code: error?.code || 'AI_UNAVAILABLE',
+              message: error?.message,
+              statusCode: error?.statusCode || 502,
+              requestId,
+            },
+          }),
+        ]);
+      }
+      throw error;
+    }
 
-    const savedQuestion = await interviewRepository.createQuestionAndAdvanceOrder(id, {
-      question: aiResult.question_data.question,
-      category: aiResult.question_data.category,
-      difficulty: aiResult.question_data.difficulty,
-      questionType: aiResult.question_data.question_type,
-      expectedConcepts: aiResult.question_data.expected_concepts,
-      order: nextOrder,
-      isFollowUp: aiResult.question_data.is_follow_up,
-    });
+    let savedQuestion;
+    try {
+      savedQuestion = await interviewRepository.createQuestionAndAdvanceOrder(id, {
+        question: aiResult.question_data.question,
+        category: aiResult.question_data.category,
+        difficulty: aiResult.question_data.difficulty,
+        questionType: aiResult.question_data.question_type,
+        expectedConcepts: aiResult.question_data.expected_concepts,
+        order: nextOrder,
+        isFollowUp: aiResult.question_data.is_follow_up,
+      });
+    } catch (err) {
+      // Handle concurrent /questions/stream requests colliding on (interviewId, order)
+      if (err?.code === 'P2002') {
+        const refreshed = await interviewRepository.findByIdForUser(id, userId);
+        const existingPending = refreshed?.questions?.find((q) => q.order === nextOrder || !q.answer);
+        if (existingPending) {
+          return { question: existingPending, resumed: true };
+        }
+      }
+      throw err;
+    }
 
     const processingTimeMs = Date.now() - startedAt;
     await Promise.all([
@@ -308,6 +366,7 @@ export const interviewService = {
         provider: aiResult.metadata.provider,
         model: aiResult.metadata.model,
         promptVersion: aiResult.metadata.prompt_version,
+        tokenUsage: mapTokenUsage(aiResult.metadata),
         processingTimeMs,
         status: 'SUCCESS',
       }),
@@ -338,60 +397,103 @@ export const interviewService = {
     return { question: savedQuestion, metadata: aiResult.metadata, resumed: false };
   },
 
-  async submitAnswer({ id, userId, questionId, answerText, answerMode }) {
+  async submitAnswer({ id, userId, questionId, answerText, answerMode, requestId = null }) {
     const interview = await interviewRepository.findByIdForUser(id, userId);
     if (!interview) {
-      throw new AppError('Interview not found', 404);
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
     }
     if (interview.status === 'COMPLETED') {
-      throw new AppError('Cannot submit answers to a completed interview', 400);
+      throw new AppError('Cannot submit answers to a completed interview', 400, [], {
+        retryable: false,
+      });
     }
 
     const question = await interviewRepository.findQuestionForInterview(questionId, id);
     if (!question) {
-      throw new AppError('Question not found in this interview', 404);
+      throw new AppError('Question not found in this interview', 404, [], {
+        code: 'NOT_FOUND',
+        retryable: false,
+      });
     }
 
-    // Idempotent duplicate check before touching AI service
-    if (question.answer) {
+    // Only return idempotent immediately if BOTH answer AND evaluation already exist.
+    // If answer exists without evaluation (prior AI outage), retry AI evaluation cleanly!
+    if (question.answer && question.answer.evaluation) {
       return {
         answer: question.answer,
-        evaluation: question.answer.evaluation || null,
+        evaluation: question.answer.evaluation,
         idempotent: true,
         answeredCount: interview.questions.filter((q) => q.answer).length,
         totalQuestions: interview.totalQuestions,
       };
     }
 
-    const { answer, alreadyExisted } = await interviewRepository.saveAnswer({
-      questionId,
-      interviewId: id,
-      userId,
-      answerText,
-      answerMode,
-    });
+    let answer = question.answer || null;
+    if (!answer) {
+      const saved = await interviewRepository.saveAnswer({
+        questionId,
+        interviewId: id,
+        userId,
+        answerText,
+        answerMode,
+      });
+      answer = saved.answer;
 
-    if (alreadyExisted && answer.evaluation) {
-      return {
-        answer,
-        evaluation: answer.evaluation,
-        idempotent: true,
-        answeredCount: interview.questions.filter((q) => q.answer).length,
-        totalQuestions: interview.totalQuestions,
-      };
+      if (saved.alreadyExisted && answer.evaluation) {
+        return {
+          answer,
+          evaluation: answer.evaluation,
+          idempotent: true,
+          answeredCount: interview.questions.filter((q) => q.answer).length,
+          totalQuestions: interview.totalQuestions,
+        };
+      }
     }
 
+    const evalAnswerText = answer.answerText || answerText;
     const startedAt = Date.now();
-    const aiEval = await evaluateAnswerWithAi({
-      question: question.question,
-      expected_concepts: question.expectedConcepts || [],
-      user_answer: answerText,
-      job_role: interview.jobRole,
-      interview_type: interview.interviewType,
-      difficulty: question.difficulty,
-    });
-    const processingTimeMs = Date.now() - startedAt;
+    let aiEval;
+    try {
+      aiEval = await evaluateAnswerWithAi(
+        {
+          question: question.question,
+          expected_concepts: question.expectedConcepts || [],
+          user_answer: evalAnswerText,
+          job_role: interview.jobRole,
+          interview_type: interview.interviewType,
+          difficulty: question.difficulty,
+        },
+        { requestId }
+      );
+    } catch (error) {
+      const processingTimeMs = Date.now() - startedAt;
+      logAiWorkflowFailure('submitAnswer.evaluate', error);
+      await Promise.allSettled([
+        aiLogRepository.recordInteraction({
+          userId,
+          interviewId: id,
+          taskType: 'ANSWER_EVAL',
+          provider: 'unknown',
+          model: 'unknown',
+          promptVersion: 'answer-eval-v1.0',
+          processingTimeMs,
+          status: error?.code === 'AI_TIMEOUT' ? 'RETRY_EXHAUSTED' : 'FAILED',
+        }),
+        aiLogRepository.recordGenerationLog({
+          taskType: 'ANSWER_EVAL',
+          processingTimeMs,
+          errorMetadata: {
+            code: error?.code || 'AI_UNAVAILABLE',
+            message: error?.message,
+            statusCode: error?.statusCode || 502,
+            requestId,
+          },
+        }),
+      ]);
+      throw error;
+    }
 
+    const processingTimeMs = Date.now() - startedAt;
     const evaluation = await interviewRepository.saveEvaluation(answer.id, aiEval.evaluation);
 
     await Promise.all([
@@ -402,6 +504,7 @@ export const interviewService = {
         provider: aiEval.metadata.provider,
         model: aiEval.metadata.model,
         promptVersion: aiEval.metadata.prompt_version,
+        tokenUsage: mapTokenUsage(aiEval.metadata),
         processingTimeMs,
         status: 'SUCCESS',
       }),
@@ -411,7 +514,7 @@ export const interviewService = {
         messages: [
           {
             role: 'user',
-            content: answerText,
+            content: evalAnswerText,
             questionOrder: question.order,
             timestamp: new Date(),
           },
@@ -429,10 +532,10 @@ export const interviewService = {
     };
   },
 
-  async finishInterview(id, userId) {
+  async finishInterview(id, userId, requestId = null) {
     const interview = await interviewRepository.findByIdForUser(id, userId);
     if (!interview) {
-      throw new AppError('Interview not found', 404);
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
     }
 
     if (interview.status === 'COMPLETED') {
@@ -441,6 +544,7 @@ export const interviewService = {
       return {
         ...sanitizeInterviewDetail(interview),
         report: existingReport || null,
+        reportPending: !existingReport,
       };
     }
 
@@ -454,31 +558,79 @@ export const interviewService = {
         : 0;
 
     const completed = await interviewRepository.finishInterview(id, userId, overallScore);
-    const report =
-      interview.report || (await generateAndPersistReport(interview, userId, overallScore));
+    let report = interview.report || null;
+    let reportPending = false;
+
+    if (!report) {
+      try {
+        report = await generateAndPersistReport(interview, userId, overallScore, requestId);
+      } catch (error) {
+        logAiWorkflowFailure('finishInterview.report', error);
+        reportPending = true;
+      }
+    }
 
     return {
       ...completed,
       report,
+      reportPending,
     };
   },
 
-  async getInterviewReport(id, userId) {
+  async getInterviewReport(id, userId, requestId = null) {
     const interview = await interviewRepository.findByIdForUser(id, userId);
     if (!interview) {
-      throw new AppError('Interview not found', 404);
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
     }
 
     if (interview.status !== 'COMPLETED') {
-      throw new AppError('Complete the interview before viewing its performance report', 400);
+      throw new AppError('Complete the interview before viewing its performance report', 400, [], {
+        retryable: false,
+      });
     }
 
     // Avoid unnecessary LLM regeneration when report is already persisted in PostgreSQL
     let report = await reportRepository.findByInterviewIdForUser(id, userId);
     if (!report) {
-      report = await generateAndPersistReport(interview, userId, interview.overallScore ?? 0);
+      report = await generateAndPersistReport(
+        interview,
+        userId,
+        interview.overallScore ?? 0,
+        requestId
+      );
     }
 
+    return {
+      interview: sanitizeInterviewDetail(interview),
+      report,
+    };
+  },
+
+  async retryReport(id, userId, requestId = null) {
+    const interview = await interviewRepository.findByIdForUser(id, userId);
+    if (!interview) {
+      throw new AppError('Interview not found', 404, [], { code: 'NOT_FOUND', retryable: false });
+    }
+    if (interview.status !== 'COMPLETED') {
+      throw new AppError('Complete the interview before generating its report', 400, [], {
+        retryable: false,
+      });
+    }
+
+    const existing = await reportRepository.findByInterviewIdForUser(id, userId);
+    if (existing) {
+      return {
+        interview: sanitizeInterviewDetail(interview),
+        report: existing,
+      };
+    }
+
+    const report = await generateAndPersistReport(
+      interview,
+      userId,
+      interview.overallScore ?? 0,
+      requestId
+    );
     return {
       interview: sanitizeInterviewDetail(interview),
       report,

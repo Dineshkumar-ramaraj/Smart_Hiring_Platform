@@ -36,22 +36,31 @@ function buildHeaders() {
   return headers;
 }
 
+export function isJudge0Configured() {
+  return Boolean((env.JUDGE0_API_URL || '').trim());
+}
+
 export async function executeTestCaseWithJudge0({
   language,
   sourceCode,
   stdin = '',
   expectedOutput = '',
 }) {
-  if (!env.JUDGE0_API_URL) {
+  if (!isJudge0Configured()) {
     throw new AppError(
       'Code execution service (Judge0) is not configured on this server.',
-      503
+      503,
+      [],
+      { code: 'JUDGE0_NOT_CONFIGURED', retryable: false }
     );
   }
 
   const languageId = getJudge0LanguageId(language);
   if (!languageId) {
-    throw new AppError(`Unsupported programming language: ${language}`, 400);
+    throw new AppError(`Unsupported programming language: ${language}`, 400, [], {
+      code: 'UNSUPPORTED_LANGUAGE',
+      retryable: false,
+    });
   }
 
   try {
@@ -79,23 +88,63 @@ export async function executeTestCaseWithJudge0({
     const stdout = fromBase64(data.stdout).trim();
     const stderr = fromBase64(data.stderr).trim();
     const compileOutput = fromBase64(data.compile_output).trim();
+    const judgeMessage = fromBase64(data.message).trim();
     const passed = statusId === 3;
+
+    const combinedStderr =
+      !stderr && judgeMessage && (normalizedStatus === 'RUNTIME_ERROR' || normalizedStatus === 'TIME_LIMIT_EXCEEDED' || normalizedStatus === 'INTERNAL_ERROR')
+        ? judgeMessage
+        : stderr;
 
     return {
       status: normalizedStatus,
       statusDescription: data.status?.description || normalizedStatus,
       stdout,
-      stderr,
+      stderr: combinedStderr,
       compileOutput,
+      message: judgeMessage || null,
       executionTime: data.time ? Number(data.time) : null,
       memoryUsed: data.memory ? Number(data.memory) : null,
       passed,
     };
   } catch (error) {
     if (error instanceof AppError) throw error;
-    if (error.code === 'ECONNABORTED') {
-      throw new AppError('Code execution timed out waiting for Judge0.', 504);
+    if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+      throw new AppError('Code execution timed out waiting for Judge0.', 504, [], {
+        code: 'JUDGE0_TIMEOUT',
+        retryable: true,
+        causeDetail: error.message,
+      });
     }
-    throw new AppError('Code execution service is temporarily unavailable.', 502);
+    const status = error.response?.status;
+    if (status === 401 || status === 403) {
+      throw new AppError(
+        'Code execution service authentication failed. Check JUDGE0_API_KEY.',
+        502,
+        [],
+        { code: 'JUDGE0_AUTH_ERROR', retryable: false, causeDetail: `status ${status}` }
+      );
+    }
+    if (status === 429) {
+      throw new AppError(
+        'Code execution quota exceeded. Please try again later.',
+        429,
+        [],
+        { code: 'JUDGE0_RATE_LIMITED', retryable: true }
+      );
+    }
+    if (error.code === 'ECONNREFUSED' || error.code === 'ENOTFOUND' || !error.response) {
+      throw new AppError(
+        'Code execution service is currently unreachable.',
+        503,
+        [],
+        { code: 'JUDGE0_UNAVAILABLE', retryable: true, causeDetail: error.code || error.message }
+      );
+    }
+    throw new AppError('Code execution service is temporarily unavailable.', 502, [], {
+      code: 'JUDGE0_UNAVAILABLE',
+      retryable: true,
+      causeDetail: error.message,
+    });
   }
 }

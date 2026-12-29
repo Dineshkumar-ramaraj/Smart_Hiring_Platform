@@ -1,6 +1,14 @@
 from typing import Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from app.schemas.interview import AIMetadata
+from app.schemas.normalizers import (
+    clean_string_list,
+    coerce_clamped_score,
+    normalize_upper,
+    strip_str,
+)
+
+_DIFFICULTIES = {"BEGINNER", "INTERMEDIATE", "ADVANCED"}
 
 
 class VerifiedTestResults(BaseModel):
@@ -29,6 +37,21 @@ class CodeReviewData(BaseModel):
     improved_approach: str = Field(..., min_length=10)
     follow_up_questions: list[str] = Field(default_factory=list)
 
+    @field_validator("code_quality_score", mode="before")
+    @classmethod
+    def _coerce_score(cls, value: Any) -> Any:
+        return coerce_clamped_score(value)
+
+    @field_validator("correctness_analysis", "time_complexity", "space_complexity", "improved_approach", mode="before")
+    @classmethod
+    def _strip(cls, value: Any) -> Any:
+        return strip_str(value)
+
+    @field_validator("bugs", "optimization_suggestions", "best_practices", "follow_up_questions", mode="before")
+    @classmethod
+    def _clean_lists(cls, value: Any) -> list[str]:
+        return clean_string_list(value)
+
 
 class CodeReviewResponse(BaseModel):
     review: CodeReviewData
@@ -38,6 +61,11 @@ class CodeReviewResponse(BaseModel):
 class CodingTestCase(BaseModel):
     input: str
     expectedOutput: str
+
+    @field_validator("input", "expectedOutput", mode="before")
+    @classmethod
+    def _coerce_str(cls, value: Any) -> str:
+        return "" if value is None else str(value)
 
 
 class GenerateProblemRequest(BaseModel):
@@ -56,6 +84,21 @@ class GeneratedProblemData(BaseModel):
     sample_test_cases: list[CodingTestCase] = Field(..., min_length=1)
     hidden_test_cases: list[CodingTestCase] = Field(..., min_length=1)
     starter_code: dict[str, str]
+
+    @field_validator("title", "slug", "description", "category", mode="before")
+    @classmethod
+    def _strip(cls, value: Any) -> Any:
+        return strip_str(value)
+
+    @field_validator("difficulty", mode="before")
+    @classmethod
+    def _normalize_difficulty(cls, value: Any) -> str:
+        return normalize_upper(value, _DIFFICULTIES, "INTERMEDIATE")
+
+    @field_validator("constraints", mode="before")
+    @classmethod
+    def _clean_constraints(cls, value: Any) -> list[str]:
+        return clean_string_list(value)
 
 
 class GenerateProblemResponse(BaseModel):

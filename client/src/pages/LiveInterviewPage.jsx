@@ -1,11 +1,48 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Award, CheckCircle2, RefreshCw } from 'lucide-react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import Editor from '@monaco-editor/react';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import Divider from '@mui/material/Divider';
+import Drawer from '@mui/material/Drawer';
+import FormControl from '@mui/material/FormControl';
+import IconButton from '@mui/material/IconButton';
+import InputLabel from '@mui/material/InputLabel';
+import MenuItem from '@mui/material/MenuItem';
+import Paper from '@mui/material/Paper';
+import Select from '@mui/material/Select';
+import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
+import {
+  AlertCircle,
+  Award,
+  CheckCircle2,
+  Code2,
+  Flag,
+  Info,
+  MessageSquare,
+  RefreshCw,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { interviewApi } from '../api/interviewApi.js';
 import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
+import { AuthContext } from '../context/AuthContext.jsx';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis.js';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition.js';
+import { useMediaDevices } from '../hooks/useMediaDevices.js';
+import { useNetworkPing } from '../hooks/useNetworkPing.js';
+import { useProctoring } from '../hooks/useProctoring.js';
+import { useColorMode } from '../theme/ThemeContext.jsx';
 import InterviewFocusLayout from '../layouts/InterviewFocusLayout.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import Button from '../components/common/Button.jsx';
@@ -13,11 +50,43 @@ import QuestionCard from '../components/interview/QuestionCard.jsx';
 import VoiceControls from '../components/interview/VoiceControls.jsx';
 import AnswerEditor from '../components/interview/AnswerEditor.jsx';
 import EvaluationPanel from '../components/interview/EvaluationPanel.jsx';
+import VideoTile from '../components/studio/VideoTile.jsx';
+import StudioCallDock from '../components/studio/StudioCallDock.jsx';
+
+const CODE_TEMPLATES = {
+  javascript: `function solve(input) {\n  // Your solution logic will go here\n\n  return "";\n}\n`,
+  python: `def solve(input_data):\n    # Your solution logic will go here\n    pass\n`,
+  java: `import java.util.*;\n\npublic class Main {\n    public static void main(String[] args) {\n        // Your solution logic will go here\n    }\n}\n`,
+  cpp: `#include <iostream>\nusing namespace std;\n\nint main() {\n    // Your solution logic will go here\n    return 0;\n}\n`,
+};
+
+function pickAiPersona(interview) {
+  const isHr = /hr|behavioral/i.test(interview?.interviewType || '');
+  if (isHr) {
+    return {
+      name: 'Priya Nair',
+      role: 'AI Behavioral Interviewer',
+      initials: 'PN',
+    };
+  }
+  return {
+    name: 'Rohan Kulkarni',
+    role: 'AI Technical Interviewer',
+    initials: 'RK',
+  };
+}
 
 export default function LiveInterviewPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const auth = useContext(AuthContext);
+  const user = auth?.user || null;
+  const { mode } = useColorMode();
+
   const streamAbortRef = useRef(null);
+  const streamSeqRef = useRef(0);
+  const mountedRef = useRef(true);
 
   const speechSynthesis = useSpeechSynthesis();
   const speechRecognition = useSpeechRecognition();
@@ -26,31 +95,76 @@ export default function LiveInterviewPage() {
   speechSynthesisRef.current = speechSynthesis;
   speechRecognitionRef.current = speechRecognition;
 
+  const media = useMediaDevices();
+  const pingInfo = useNetworkPing(15000, true);
+
   const [interview, setInterview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const [streaming, setStreaming] = useState(false);
+  const [streamError, setStreamError] = useState(null);
   const [streamedText, setStreamedText] = useState('');
   const [activeQuestion, setActiveQuestion] = useState(null);
   const [answerText, setAnswerText] = useState('');
   const [usedVoiceInput, setUsedVoiceInput] = useState(false);
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
+  const [evalError, setEvalError] = useState(null);
+  const [lastSubmittedAnswer, setLastSubmittedAnswer] = useState('');
   const [latestEvaluation, setLatestEvaluation] = useState(null);
   const [finishing, setFinishing] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState(null);
+  const [reportPending, setReportPending] = useState(false);
+  const [retryingReport, setRetryingReport] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  // Studio UX states
+  const [chatOpen, setChatOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [centerTab, setCenterTab] = useState('answer'); // 'answer' | 'code'
+  const [codeLang, setCodeLang] = useState('javascript');
+  const [codeByLang, setCodeByLang] = useState(CODE_TEMPLATES);
+
+  const proctoring = useProctoring({
+    active: Boolean(interview && interview.status !== 'COMPLETED'),
+    onViolation: ({ count }) => {
+      toast.error(`Tab switch detected (${count}). Please stay in the interview window.`);
+    },
+  });
+
+  // Start camera/mic only if arriving from the lobby with user consent
+  useEffect(() => {
+    const lobbyState = location.state;
+    if (lobbyState?.fromLobby) {
+      media.startMedia({
+        videoId: lobbyState.preferredCameraId || undefined,
+        audioId: lobbyState.preferredMicId || undefined,
+        wantVideo: lobbyState.cameraEnabled !== false,
+        wantAudio: lobbyState.micEnabled !== false,
+      });
+      if (lobbyState.isCoding) {
+        setCenterTab('code');
+      }
+    }
+    return () => {
+      media.stopStream();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const requestNextQuestion = useCallback(async (interviewId, interviewMode = 'TEXT') => {
     streamAbortRef.current?.abort();
     speechSynthesisRef.current.stop();
     speechRecognitionRef.current.stopListening();
 
+    const seq = ++streamSeqRef.current;
     const controller = new AbortController();
     streamAbortRef.current = controller;
 
     setStreaming(true);
+    setStreamError(null);
     setStreamedText('');
     setLatestEvaluation(null);
+    setEvalError(null);
     setAnswerText('');
     setUsedVoiceInput(false);
 
@@ -58,13 +172,16 @@ export default function LiveInterviewPage() {
       await interviewApi.streamNextQuestion(interviewId, {
         signal: controller.signal,
         onToken: (token) => {
+          if (streamSeqRef.current !== seq || !mountedRef.current) return;
           setStreamedText((prev) => prev + token);
         },
         onComplete: (result) => {
+          if (streamSeqRef.current !== seq || !mountedRef.current) return;
           setActiveQuestion(result.question);
           const fullQuestionText = result.question?.question || '';
           setStreamedText(fullQuestionText);
           setStreaming(false);
+          setStreamError(null);
           if (
             interviewMode === 'VOICE' &&
             speechSynthesisRef.current.supported &&
@@ -74,14 +191,18 @@ export default function LiveInterviewPage() {
           }
         },
         onError: (msg) => {
+          if (streamSeqRef.current !== seq || !mountedRef.current) return;
           setStreaming(false);
-          toast.error(msg);
+          setStreamError(msg || 'Unable to generate the next question right now.');
+          toast.error(msg || 'Unable to generate the next question right now.');
         },
       });
     } catch (err) {
-      if (err.name !== 'AbortError') {
+      if (err.name !== 'AbortError' && streamSeqRef.current === seq && mountedRef.current) {
+        const message = getFriendlyErrorMessage(err, 'Unable to stream next question');
         setStreaming(false);
-        toast.error(getFriendlyErrorMessage(err, 'Unable to stream next question'));
+        setStreamError(message);
+        toast.error(message);
       }
     }
   }, []);
@@ -89,55 +210,75 @@ export default function LiveInterviewPage() {
   const loadInterview = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setStreamError(null);
     try {
       const res = await interviewApi.getById(id);
+      if (!mountedRef.current) return;
       const data = res.data?.interview;
       setInterview(data);
 
+      if (data.interviewMode === 'CODING') {
+        setCenterTab('code');
+      }
+
       if (data.status === 'COMPLETED') {
+        setReportPending(!data.report);
         setLoading(false);
         return;
       }
 
       const unanswered = data.questions?.find((q) => !q.answer);
+      const answeredWithoutEval = data.questions?.find((q) => q.answer && !q.answer.evaluation);
+
       if (unanswered) {
         setActiveQuestion(unanswered);
         setStreamedText(unanswered.question);
+        setLoading(false);
+      } else if (answeredWithoutEval) {
+        setActiveQuestion(answeredWithoutEval);
+        setStreamedText(answeredWithoutEval.question);
+        setAnswerText(answeredWithoutEval.answer.answerText || '');
+        setLastSubmittedAnswer(answeredWithoutEval.answer.answerText || '');
+        setEvalError('Your answer was saved, but AI evaluation did not finish. Please retry evaluation.');
+        setLoading(false);
       } else if ((data.questions?.length || 0) < data.totalQuestions) {
+        setLoading(false);
         await requestNextQuestion(data.id, data.interviewMode);
       } else {
         const lastQuestion = data.questions[data.questions.length - 1];
         setActiveQuestion(lastQuestion);
         setStreamedText(lastQuestion?.question || '');
         setLatestEvaluation(lastQuestion?.answer?.evaluation || null);
+        setLoading(false);
       }
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(getFriendlyErrorMessage(err, 'Unable to load interview session'));
-    } finally {
       setLoading(false);
     }
   }, [id, requestNextQuestion]);
 
   useEffect(() => {
+    mountedRef.current = true;
     loadInterview();
-    return () => streamAbortRef.current?.abort();
+    return () => {
+      mountedRef.current = false;
+      streamAbortRef.current?.abort();
+    };
   }, [loadInterview]);
 
   useEffect(() => {
     if (!interview || interview.status === 'COMPLETED') {
-      setRemainingSeconds(null);
+      setElapsedSeconds(0);
       return undefined;
     }
 
-    const durationMinutes = Number(interview.duration || 30);
     const startMs = interview.startedAt
       ? new Date(interview.startedAt).getTime()
       : Date.now();
-    const endMs = startMs + durationMinutes * 60 * 1000;
 
     const updateTimer = () => {
-      const secs = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
-      setRemainingSeconds(secs);
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
     };
 
     updateTimer();
@@ -156,14 +297,15 @@ export default function LiveInterviewPage() {
     speechSynthesis.stop();
 
     setSubmittingAnswer(true);
+    setEvalError(null);
+    setLastSubmittedAnswer(cleanAnswer);
     try {
       const res = await interviewApi.submitAnswer(id, {
         questionId: activeQuestion.id,
         answerText: cleanAnswer,
         answerMode: usedVoiceInput ? 'VOICE' : 'TEXT',
       });
-      const evaluation = res.data?.evaluation;
-      setLatestEvaluation(evaluation);
+      const evaluation = res.data?.evaluation || null;
       setInterview((prev) => {
         if (!prev) return prev;
         const exists = prev.questions?.some((q) => q.id === activeQuestion.id);
@@ -179,21 +321,41 @@ export default function LiveInterviewPage() {
             ];
         return { ...prev, questions: updatedQuestions };
       });
-      toast.success('Answer evaluated!');
+
+      if (evaluation) {
+        setLatestEvaluation(evaluation);
+        toast.success('Answer evaluated!');
+      } else {
+        setEvalError(
+          'Your answer was saved, but the AI evaluation is unavailable right now. Please retry.'
+        );
+      }
     } catch (err) {
-      toast.error(getFriendlyErrorMessage(err, 'Unable to submit answer'));
+      const message = getFriendlyErrorMessage(err, 'Unable to submit answer');
+      setEvalError(message);
+      toast.error(message);
     } finally {
       setSubmittingAnswer(false);
     }
   }
 
+  async function handleSubmitCodeAnswer() {
+    const code = codeByLang[codeLang] || '';
+    const payloadText = `[Language: ${codeLang}]\n\`\`\`${codeLang}\n${code}\n\`\`\`\n\n${answerText.trim()}`.trim();
+    await handleAnswerSubmit(payloadText);
+  }
+
   async function handleFinishInterview() {
     speechSynthesis.stop();
     speechRecognition.stopListening();
+    media.stopStream();
+    proctoring.exitFullscreen();
     setFinishing(true);
     try {
       const res = await interviewApi.finish(id);
-      setInterview((prev) => ({ ...prev, ...res.data?.interview }));
+      const finished = res.data?.interview;
+      setInterview((prev) => ({ ...prev, ...finished }));
+      setReportPending(Boolean(finished?.reportPending) || !finished?.report);
       toast.success('Interview completed!');
     } catch (err) {
       toast.error(getFriendlyErrorMessage(err, 'Failed to finalize interview'));
@@ -202,10 +364,29 @@ export default function LiveInterviewPage() {
     }
   }
 
+  async function handleRetryReport() {
+    setRetryingReport(true);
+    try {
+      const res = await interviewApi.retryReport(id);
+      const report = res.data?.report || null;
+      setInterview((prev) => ({ ...prev, report }));
+      setReportPending(!report);
+      if (report) {
+        toast.success('Performance report generated!');
+      }
+    } catch (err) {
+      toast.error(getFriendlyErrorMessage(err, 'Unable to generate report right now'));
+    } finally {
+      setRetryingReport(false);
+    }
+  }
+
   async function handleSaveAndExit() {
     streamAbortRef.current?.abort();
     speechSynthesis.stop();
     speechRecognition.stopListening();
+    media.stopStream();
+    proctoring.exitFullscreen();
     if (interview && interview.status !== 'COMPLETED') {
       try {
         await interviewApi.pause(id);
@@ -215,6 +396,33 @@ export default function LiveInterviewPage() {
     }
     navigate('/interviews');
   }
+
+  function handleDockToggleMic() {
+    if (media.stream) {
+      media.toggleMic();
+    } else if (speechRecognition.supported) {
+      if (speechRecognition.listening) speechRecognition.stopListening();
+      else speechRecognition.startListening(handleTranscriptFinalized);
+    }
+  }
+
+  function handleDockToggleCamera() {
+    if (media.stream) {
+      media.toggleCamera();
+    } else {
+      media.startMedia({
+        videoId: media.selectedCameraId || undefined,
+        audioId: media.selectedMicId || undefined,
+        wantVideo: true,
+        wantAudio: true,
+      });
+    }
+  }
+
+  const aiPersona = pickAiPersona(interview);
+  const userInitial = (user?.name || 'Y').charAt(0).toUpperCase();
+  const durationMinutes = Number(interview?.duration || 30);
+  const formattedTimer = `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')} | ${durationMinutes}:00`;
 
   if (loading) {
     return (
@@ -227,13 +435,15 @@ export default function LiveInterviewPage() {
   if (error) {
     return (
       <InterviewFocusLayout title="Interview Unavailable" onSaveAndExit={() => navigate('/interviews')}>
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
-          <p className="text-sm font-semibold text-rose-800">{error}</p>
-          <Button variant="secondary" className="mt-4" onClick={loadInterview}>
-            <RefreshCw className="h-4 w-4" />
+        <Paper variant="outlined" sx={{ p: 4, textAlign: 'center', borderColor: 'error.main' }}>
+          <Typography variant="body2" fontWeight={600} color="error.main">
+            {error}
+          </Typography>
+          <Button variant="secondary" sx={{ mt: 2 }} onClick={loadInterview}>
+            <RefreshCw size={15} />
             <span>Retry</span>
           </Button>
-        </div>
+        </Paper>
       </InterviewFocusLayout>
     );
   }
@@ -242,69 +452,154 @@ export default function LiveInterviewPage() {
   const totalQuestions = interview?.totalQuestions || 5;
   const currentNumber = activeQuestion?.order || Math.min(answeredCount + 1, totalQuestions);
   const hasMoreQuestions = currentNumber < totalQuestions;
-  const formattedTimer =
-    remainingSeconds !== null
-      ? `${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(
-          remainingSeconds % 60
-        ).padStart(2, '0')}`
-      : null;
+
+  const headerRight =
+    interview?.status !== 'COMPLETED' ? (
+      <Stack direction="row" spacing={1} alignItems="center">
+        {proctoring.tabSwitches > 0 && (
+          <Chip
+            size="small"
+            color="warning"
+            variant="outlined"
+            icon={<ShieldAlert size={13} />}
+            label={`${proctoring.tabSwitches} tab switch${proctoring.tabSwitches > 1 ? 'es' : ''}`}
+          />
+        )}
+        <Tooltip title="Report an issue">
+          <IconButton
+            size="small"
+            aria-label="Report issue"
+            onClick={() => toast('Issue flagged for session review')}
+            sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}
+          >
+            <Flag size={14} />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+    ) : null;
+
+  if (interview?.status === 'COMPLETED') {
+    return (
+      <InterviewFocusLayout
+        title={interview?.title}
+        progressText={`${interview?.jobRole} · Completed`}
+        userInitial={userInitial}
+        onSaveAndExit={() => navigate('/interviews')}
+      >
+        <Paper variant="outlined" sx={{ p: { xs: 3, md: 5 }, textAlign: 'center', borderRadius: 3 }}>
+          <Box
+            sx={{
+              mx: 'auto',
+              mb: 2,
+              display: 'flex',
+              height: 56,
+              width: 56,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 3,
+              bgcolor: 'rgba(16, 185, 129, 0.14)',
+              color: 'success.main',
+            }}
+          >
+            <Award size={28} />
+          </Box>
+          <Typography variant="h5" fontWeight={700}>
+            Interview Completed
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            Final Overall Score:{' '}
+            <Box component="span" fontWeight={700} color="primary.light">
+              {interview.overallScore ?? 0}%
+            </Box>
+          </Typography>
+
+          {reportPending && (
+            <Alert
+              severity="warning"
+              sx={{ mt: 3, maxWidth: 540, mx: 'auto', textAlign: 'left', alignItems: 'center' }}
+              action={
+                <Button variant="secondary" loading={retryingReport} onClick={handleRetryReport}>
+                  <RefreshCw size={14} />
+                  <span>Retry Report Generation</span>
+                </Button>
+              }
+            >
+              Your final AI performance report is still pending generation.
+            </Alert>
+          )}
+
+          <Stack spacing={1.5} sx={{ mt: 3, textAlign: 'left' }}>
+            {(interview.questions || []).map((q) => (
+              <Paper key={q.id} variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+                  <Typography variant="body2" fontWeight={600}>
+                    Q{q.order}: {q.question}
+                  </Typography>
+                  <Chip
+                    size="small"
+                    color="primary"
+                    variant="outlined"
+                    icon={<CheckCircle2 size={13} />}
+                    label={`${Math.round(q.answer?.evaluation?.overallScore ?? 0)}%`}
+                  />
+                </Stack>
+                {q.answer?.answerText && (
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                    Your answer: {q.answer.answerText}
+                  </Typography>
+                )}
+              </Paper>
+            ))}
+          </Stack>
+
+          <Stack direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 4 }}>
+            <Button component={Link} to={`/interviews/${id}/report`} variant="primary">
+              View Performance Report
+            </Button>
+            <Button component={Link} to="/interviews" variant="secondary">
+              All Interviews
+            </Button>
+          </Stack>
+        </Paper>
+      </InterviewFocusLayout>
+    );
+  }
 
   return (
     <InterviewFocusLayout
       title={interview?.title}
       progressText={`${interview?.jobRole} · ${answeredCount} of ${totalQuestions} answered`}
       timerText={formattedTimer}
+      pingInfo={pingInfo}
+      userInitial={userInitial}
+      headerRight={headerRight}
       onSaveAndExit={handleSaveAndExit}
+      fullBleed
     >
-      {interview?.status === 'COMPLETED' ? (
-        <section className="space-y-6 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-            <Award className="h-7 w-7" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Interview Completed</h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Final Overall Score:{' '}
-              <span className="font-bold text-indigo-600">{interview.overallScore ?? 0}%</span>
-            </p>
-          </div>
-
-          <div className="space-y-3 text-left">
-            {(interview.questions || []).map((q) => (
-              <div key={q.id} className="rounded-xl border border-slate-200 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-slate-900">
-                    Q{q.order}: {q.question}
-                  </p>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    {Math.round(q.answer?.evaluation?.overallScore ?? 0)}%
-                  </span>
-                </div>
-                {q.answer?.answerText && (
-                  <p className="mt-2 text-xs text-slate-600">Your answer: {q.answer.answerText}</p>
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div className="flex justify-center gap-3">
-            <Link
-              to={`/interviews/${id}/report`}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-            >
-              View Performance Report
-            </Link>
-            <Link
-              to="/interviews"
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              All Interviews
-            </Link>
-          </div>
-        </section>
-      ) : (
-        <div className="space-y-6">
+      {/* 3-Pane Studio Workspace matching Scaler Companion layout */}
+      <Box
+        sx={{
+          flex: 1,
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', lg: '340px 1fr 290px' },
+          gap: 1.5,
+          p: 1.5,
+          minHeight: { lg: 'calc(100vh - 130px)' },
+        }}
+      >
+        {/* LEFT PANE: Problem / Question Prompt */}
+        <Paper
+          variant="outlined"
+          sx={{
+            p: 2.5,
+            borderRadius: 3,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+            overflowY: 'auto',
+            maxHeight: { lg: 'calc(100vh - 154px)' },
+          }}
+        >
           <QuestionCard
             questionNumber={currentNumber}
             totalQuestions={totalQuestions}
@@ -315,36 +610,338 @@ export default function LiveInterviewPage() {
             streaming={streaming}
           />
 
+          {activeQuestion?.expectedConcepts?.length > 0 && (
+            <Box>
+              <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                Key Focus Areas
+              </Typography>
+              <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1 }}>
+                {activeQuestion.expectedConcepts.map((c) => (
+                  <Chip key={c} size="small" variant="outlined" label={c} />
+                ))}
+              </Stack>
+            </Box>
+          )}
+
+          {streamError && (
+            <Alert
+              severity="error"
+              icon={<AlertCircle size={16} />}
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() => requestNextQuestion(id, interview?.interviewMode)}
+                >
+                  <RefreshCw size={14} />
+                  <span>Retry Question Generation</span>
+                </Button>
+              }
+            >
+              {streamError}
+            </Alert>
+          )}
+        </Paper>
+
+        {/* CENTER PANE: Answer Studio / Shared Code Editor / Evaluation */}
+        <Paper
+          variant="outlined"
+          sx={{
+            borderRadius: 3,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+            minHeight: 420,
+            maxHeight: { lg: 'calc(100vh - 154px)' },
+          }}
+        >
           {!latestEvaluation ? (
             <>
-              <VoiceControls
-                questionText={streamedText}
-                speechSynthesis={speechSynthesis}
-                speechRecognition={speechRecognition}
-                onTranscriptFinalized={handleTranscriptFinalized}
-                disabled={streaming || !activeQuestion}
-              />
+              <Stack
+                direction="row"
+                alignItems="center"
+                justifyContent="space-between"
+                sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}
+              >
+                <Tabs value={centerTab} onChange={(_e, val) => setCenterTab(val)}>
+                  <Tab
+                    value="answer"
+                    icon={<MessageSquare size={14} />}
+                    iconPosition="start"
+                    label="Response Studio"
+                    sx={{ minHeight: 44 }}
+                  />
+                  <Tab
+                    value="code"
+                    icon={<Code2 size={14} />}
+                    iconPosition="start"
+                    label="Code Editor"
+                    sx={{ minHeight: 44 }}
+                  />
+                </Tabs>
 
-              <AnswerEditor
-                value={answerText}
-                onChange={setAnswerText}
-                onSubmit={handleAnswerSubmit}
-                submitting={submittingAnswer}
-                disabled={streaming || !activeQuestion}
-              />
+                {centerTab === 'code' && (
+                  <Select
+                    size="small"
+                    value={codeLang}
+                    onChange={(e) => setCodeLang(e.target.value)}
+                    aria-label="Editor language"
+                    sx={{ minWidth: 130, my: 0.5 }}
+                  >
+                    <MenuItem value="javascript">JavaScript</MenuItem>
+                    <MenuItem value="python">Python</MenuItem>
+                    <MenuItem value="java">Java</MenuItem>
+                    <MenuItem value="cpp">C++</MenuItem>
+                  </Select>
+                )}
+              </Stack>
+
+              <Box sx={{ flex: 1, overflowY: 'auto', p: centerTab === 'code' ? 0 : 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {evalError && (
+                  <Box sx={{ px: centerTab === 'code' ? 2 : 0, pt: centerTab === 'code' ? 2 : 0 }}>
+                    <Alert
+                      severity="warning"
+                      action={
+                        <Button
+                          variant="secondary"
+                          loading={submittingAnswer}
+                          onClick={() => handleAnswerSubmit(lastSubmittedAnswer || answerText)}
+                        >
+                          <RefreshCw size={14} />
+                          <span>Retry Evaluation</span>
+                        </Button>
+                      }
+                    >
+                      {evalError}
+                    </Alert>
+                  </Box>
+                )}
+
+                {centerTab === 'code' ? (
+                  <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 360 }}>
+                    <Box sx={{ flex: 1, minHeight: 320 }}>
+                      <Editor
+                        height="100%"
+                        language={codeLang}
+                        theme={mode === 'dark' ? 'vs-dark' : 'vs-light'}
+                        value={codeByLang[codeLang] || ''}
+                        onChange={(val) =>
+                          setCodeByLang((prev) => ({ ...prev, [codeLang]: val ?? '' }))
+                        }
+                        options={{
+                          minimap: { enabled: false },
+                          fontSize: 13,
+                          scrollBeyondLastLine: false,
+                          automaticLayout: true,
+                          tabSize: 2,
+                        }}
+                      />
+                    </Box>
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      justifyContent="space-between"
+                      alignItems={{ sm: 'center' }}
+                      spacing={1.5}
+                      sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: 'divider', bgcolor: 'background.default' }}
+                    >
+                      <Stack direction="row" spacing={1} alignItems="center" color="text.secondary">
+                        <Info size={14} />
+                        <Typography variant="caption">
+                          The editor content is shared with {aiPersona.name} when you submit.
+                        </Typography>
+                      </Stack>
+                      <Button
+                        loading={submittingAnswer}
+                        disabled={streaming || !activeQuestion}
+                        onClick={handleSubmitCodeAnswer}
+                      >
+                        Submit Code for Review
+                      </Button>
+                    </Stack>
+                  </Box>
+                ) : (
+                  <>
+                    <VoiceControls
+                      questionText={streamedText}
+                      speechSynthesis={speechSynthesis}
+                      speechRecognition={speechRecognition}
+                      onTranscriptFinalized={handleTranscriptFinalized}
+                      disabled={streaming || !activeQuestion}
+                    />
+
+                    <AnswerEditor
+                      value={answerText}
+                      onChange={setAnswerText}
+                      onSubmit={handleAnswerSubmit}
+                      submitting={submittingAnswer}
+                      disabled={streaming || !activeQuestion}
+                    />
+                  </>
+                )}
+              </Box>
             </>
           ) : (
-            <EvaluationPanel
-              evaluation={latestEvaluation}
-              hasMoreQuestions={hasMoreQuestions}
-              onNextQuestion={() => requestNextQuestion(id, interview?.interviewMode)}
-              onFinishInterview={handleFinishInterview}
-              finishing={finishing}
-              speechSynthesis={speechSynthesis}
-            />
+            <Box sx={{ p: 2.5, overflowY: 'auto', flex: 1 }}>
+              <EvaluationPanel
+                evaluation={latestEvaluation}
+                hasMoreQuestions={hasMoreQuestions}
+                onNextQuestion={() => requestNextQuestion(id, interview?.interviewMode)}
+                onFinishInterview={handleFinishInterview}
+                finishing={finishing}
+                speechSynthesis={speechSynthesis}
+              />
+            </Box>
           )}
-        </div>
-      )}
+        </Paper>
+
+        {/* RIGHT PANE: Split AI Interviewer & Candidate Video Tiles */}
+        <Stack spacing={1.5} sx={{ minHeight: { lg: 'calc(100vh - 154px)' } }}>
+          <VideoTile
+            isAI
+            label={aiPersona.name}
+            subLabel={speechSynthesis.speaking ? 'Speaking...' : aiPersona.role}
+            avatarText={aiPersona.initials}
+            isSpeaking={speechSynthesis.speaking || streaming}
+            height="100%"
+            minHeight={185}
+            sx={{ flex: 1 }}
+          />
+          <VideoTile
+            stream={media.stream}
+            label="You"
+            subLabel={speechRecognition.listening ? 'Listening...' : user?.name || 'Candidate'}
+            cameraEnabled={media.cameraEnabled}
+            micEnabled={media.stream ? media.micEnabled : !speechRecognition.listening ? true : true}
+            isSpeaking={media.micLevel > 15 || speechRecognition.listening}
+            avatarText={userInitial}
+            height="100%"
+            minHeight={185}
+            sx={{ flex: 1 }}
+          />
+        </Stack>
+      </Box>
+
+      {/* Bottom Floating Call Control Dock */}
+      <StudioCallDock
+        micEnabled={media.stream ? media.micEnabled : true}
+        cameraEnabled={Boolean(media.stream && media.cameraEnabled)}
+        listening={speechRecognition.listening}
+        chatOpen={chatOpen}
+        isFullscreen={proctoring.isFullscreen}
+        onToggleMic={handleDockToggleMic}
+        onToggleCamera={handleDockToggleCamera}
+        onToggleChat={() => setChatOpen((prev) => !prev)}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onToggleFullscreen={() =>
+          proctoring.isFullscreen ? proctoring.exitFullscreen() : proctoring.enterFullscreen()
+        }
+        onEndCall={handleFinishInterview}
+      />
+
+      {/* Transcript & Notes Drawer */}
+      <Drawer
+        anchor="right"
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        PaperProps={{ sx: { width: { xs: '100%', sm: 360 }, p: 2.5 } }}
+      >
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+          <Typography variant="subtitle1" fontWeight={700}>
+            Session Transcript
+          </Typography>
+          <IconButton size="small" onClick={() => setChatOpen(false)} aria-label="Close transcript">
+            <X size={18} />
+          </IconButton>
+        </Stack>
+        <Divider sx={{ mb: 2 }} />
+        <Stack spacing={2} sx={{ overflowY: 'auto' }}>
+          {(interview?.questions || []).length === 0 && !streamedText && (
+            <Typography variant="body2" color="text.secondary">
+              Questions and answers from this session will appear here.
+            </Typography>
+          )}
+          {(interview?.questions || []).map((q) => (
+            <Box key={q.id}>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, mb: 1 }}>
+                <Typography variant="caption" fontWeight={700} color="primary.light">
+                  {aiPersona.name} · Q{q.order}
+                </Typography>
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  {q.question}
+                </Typography>
+              </Paper>
+              {q.answer?.answerText && (
+                <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, ml: 3, bgcolor: 'action.hover' }}>
+                  <Typography variant="caption" fontWeight={700}>
+                    You
+                  </Typography>
+                  <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>
+                    {q.answer.answerText}
+                  </Typography>
+                </Paper>
+              )}
+            </Box>
+          ))}
+        </Stack>
+      </Drawer>
+
+      {/* Device Settings Dialog */}
+      <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>Audio &amp; Video Settings</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <FormControl size="small" fullWidth>
+              <InputLabel>Camera</InputLabel>
+              <Select
+                label="Camera"
+                value={media.selectedCameraId || ''}
+                onChange={(e) => {
+                  media.setSelectedCameraId(e.target.value);
+                  media.startMedia({
+                    videoId: e.target.value,
+                    audioId: media.selectedMicId || undefined,
+                  });
+                }}
+              >
+                {media.cameras.length === 0 && <MenuItem value="">Default Camera</MenuItem>}
+                {media.cameras.map((d, idx) => (
+                  <MenuItem key={d.deviceId || idx} value={d.deviceId}>
+                    {d.label || `Camera ${idx + 1}`}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <FormControl size="small" fullWidth>
+              <InputLabel>Microphone</InputLabel>
+              <Select
+                label="Microphone"
+                value={media.selectedMicId || ''}
+                onChange={(e) => {
+                  media.setSelectedMicId(e.target.value);
+                  media.startMedia({
+                    videoId: media.selectedCameraId || undefined,
+                    audioId: e.target.value,
+                  });
+                }}
+              >
+                {media.microphones.length === 0 && <MenuItem value="">Default Microphone</MenuItem>}
+                {media.microphones.map((d, idx) => (
+                  <MenuItem key={d.deviceId || idx} value={d.deviceId}>
+                    {d.label || `Microphone ${idx + 1}`}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <Button variant="secondary" onClick={() => media.testSpeakerChime()}>
+              Test Speaker Sound
+            </Button>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setSettingsOpen(false)}>Done</Button>
+        </DialogActions>
+      </Dialog>
     </InterviewFocusLayout>
   );
 }
