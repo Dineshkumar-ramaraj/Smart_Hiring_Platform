@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { interviewApi } from '../api/interviewApi.js';
-import { useMediaDevices } from '../hooks/useMediaDevices.js';
+import { retainMediaStream, useMediaDevices } from '../hooks/useMediaDevices.js';
 import { useNetworkPing } from '../hooks/useNetworkPing.js';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition.js';
 import { useAuth } from '../hooks/useAuth.js';
@@ -34,7 +34,7 @@ export default function InterviewLobbyPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const media = useMediaDevices();
+  const media = useMediaDevices({ preserveOnUnmount: true });
   const pingInfo = useNetworkPing(15000, true);
   const speechRecognition = useSpeechRecognition();
 
@@ -67,11 +67,11 @@ export default function InterviewLobbyPage() {
 
   function handleJoin() {
     const isCoding = interview?.interviewMode === 'CODING';
+    retainMediaStream(media.stream);
     setTransitionStage('joining');
     setTimeout(() => {
       setTransitionStage('editor');
       setTimeout(() => {
-        media.stopStream();
         navigate(`/interviews/${id}`, {
           state: {
             fromLobby: true,
@@ -133,8 +133,8 @@ export default function InterviewLobbyPage() {
           media={media}
           pingInfo={pingInfo}
           speechSupported={speechRecognition.supported}
+          speechRecognition={speechRecognition}
           onJoin={handleJoin}
-          onSkipChecks={handleJoin}
           onExit={() => navigate('/interviews')}
         />
       )}

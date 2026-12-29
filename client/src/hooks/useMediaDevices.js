@@ -1,6 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export function useMediaDevices() {
+let retainedMediaStream = null;
+
+export function retainMediaStream(mediaStream) {
+  retainedMediaStream = mediaStream;
+}
+
+export function takeRetainedMediaStream() {
+  const mediaStream = retainedMediaStream;
+  retainedMediaStream = null;
+  return mediaStream;
+}
+
+export function useMediaDevices({ preserveOnUnmount = false } = {}) {
   const [cameras, setCameras] = useState([]);
   const [microphones, setMicrophones] = useState([]);
   const [speakers, setSpeakers] = useState([]);
@@ -93,6 +105,16 @@ export function useMediaDevices() {
     },
     [stopMeter]
   );
+
+  const adoptStream = useCallback((mediaStream) => {
+    if (!mediaStream) return;
+    streamRef.current = mediaStream;
+    setStream(mediaStream);
+    setHasPermission(true);
+    setCameraEnabled(mediaStream.getVideoTracks().some((track) => track.readyState === 'live'));
+    setMicEnabled(mediaStream.getAudioTracks().some((track) => track.readyState === 'live'));
+    if (mediaStream.getAudioTracks().length) startMeter(mediaStream);
+  }, [startMeter]);
 
   const startMedia = useCallback(
     async ({ videoId, audioId, wantVideo = true, wantAudio = true } = {}) => {
@@ -251,9 +273,9 @@ export function useMediaDevices() {
 
   useEffect(() => {
     return () => {
-      stopStream();
+      if (!preserveOnUnmount) stopStream();
     };
-  }, [stopStream]);
+  }, [preserveOnUnmount, stopStream]);
 
   return {
     supported,
@@ -273,6 +295,7 @@ export function useMediaDevices() {
     mediaError,
     hasPermission,
     startMedia,
+    adoptStream,
     requestCamera,
     requestMic,
     stopStream,

@@ -7,6 +7,9 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import Grid from '@mui/material/Grid';
 import Button from '@mui/material/Button';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
 import { ArrowRight } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { interviewApi } from '../api/interviewApi.js';
@@ -91,6 +94,7 @@ export default function CreateInterviewPage() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [createdInterviewId, setCreatedInterviewId] = useState(null);
+  const [selectedProfile, setSelectedProfile] = useState(null);
 
   async function handleStart(profile) {
     setSubmitting(true);
@@ -193,7 +197,7 @@ export default function CreateInterviewPage() {
                   size="large"
                   endIcon={<ArrowRight size={18} />}
                   loading={submitting}
-                  onClick={() => handleStart(profile)}
+                  onClick={() => setSelectedProfile(profile)}
                   sx={{ mt: 'auto' }}
                 >
                   Start Interview
@@ -203,6 +207,34 @@ export default function CreateInterviewPage() {
           </Grid>
         ))}
       </Grid>
+
+      <Dialog
+        open={Boolean(selectedProfile)}
+        onClose={() => !submitting && setSelectedProfile(null)}
+        maxWidth="xs"
+        fullWidth
+        slotProps={{ paper: { sx: { borderRadius: 3, p: 0.5 } } }}
+      >
+        <DialogContent sx={{ pt: 3 }}>
+          <Typography variant="h6" fontWeight={800}>
+            Welcome back, Dineshkumar!
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            Ready for your {selectedProfile?.round || 'AI'} interview?
+          </Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3, pt: 1 }}>
+          <Button
+            variant="contained"
+            color="primary"
+            fullWidth
+            loading={submitting}
+            onClick={() => selectedProfile && handleStart(selectedProfile)}
+          >
+            Start Interview
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
@@ -36,29 +36,70 @@ export default function PreflightWizard({
   media,
   pingInfo,
   speechSupported = false,
+  speechRecognition,
   onJoin,
-  onSkipChecks,
   onExit,
 }) {
-  const [stage, setStage] = useState('lobby'); // lobby | compatibility | devices | summary (legacy screens retained for internal flow)
+  const [stage, setStage] = useState('instructions'); // instructions | compatibility | devices | summary | lobby
   const [agreed, setAgreed] = useState(true);
   const [deviceStep, setDeviceStep] = useState(0);
   const [speakerTested, setSpeakerTested] = useState(false);
+  const [cameraPermissionState, setCameraPermissionState] = useState('idle');
+  const [micPermissionState, setMicPermissionState] = useState('idle');
+  const [cameraConfirmed, setCameraConfirmed] = useState(false);
+  const [micPhrase, setMicPhrase] = useState('');
+  const [micPhrasePassed, setMicPhrasePassed] = useState(false);
+  const [speakerConfirmed, setSpeakerConfirmed] = useState(false);
+  const cameraRequestedRef = useRef(false);
+  const micRequestedRef = useRef(false);
+  const micTranscriptRef = useRef('');
 
   const isTimed = Boolean(interview?.duration);
 
   useEffect(() => {
-    if (stage === 'devices' || stage === 'summary' || stage === 'lobby') {
-      if (!media.stream && !media.mediaError) {
-        const requestPermissions = async () => {
-          await media.requestCamera?.(media.selectedCameraId || undefined);
-          await media.requestMic?.(media.selectedMicId || undefined);
-        };
-        requestPermissions();
-      }
-    }
+    if (typeof media.enumerate === 'function') media.enumerate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
+  }, []);
+
+  useEffect(() => {
+    if (stage !== 'devices') return;
+    if (
+      deviceStep === 0 &&
+      cameraPermissionState === 'idle' &&
+      !cameraRequestedRef.current
+    ) {
+      cameraRequestedRef.current = true;
+      setCameraPermissionState('requesting');
+      media.requestCamera?.(media.selectedCameraId || undefined).then((stream) => {
+        setCameraPermissionState(stream ? 'allowed' : 'denied');
+      });
+    }
+    if (
+      deviceStep === 1 &&
+      micPermissionState === 'idle' &&
+      !micRequestedRef.current
+    ) {
+      micRequestedRef.current = true;
+      setMicPermissionState('requesting');
+      media.requestMic?.(media.selectedMicId || undefined).then((stream) => {
+        setMicPermissionState(stream ? 'allowed' : 'denied');
+      });
+    }
+    // Permission prompts must be triggered separately, never in one combined request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, deviceStep]);
+
+  const compatibilityReady =
+    media.supported &&
+    pingInfo?.quality !== 'Offline';
+  const devicesReady =
+    cameraPermissionState === 'allowed' &&
+    cameraConfirmed &&
+    micPermissionState === 'allowed' &&
+    media.micEnabled &&
+    micPhrasePassed &&
+    speakerTested &&
+    speakerConfirmed;
 
   const compatChecks = [
     {
@@ -85,6 +126,22 @@ export default function PreflightWizard({
           : pingInfo?.quality || 'Checking...',
     },
   ];
+
+  function handleMicrophoneTest() {
+    if (!speechRecognition?.supported || micPermissionState !== 'allowed' || !media.micEnabled) return;
+    micTranscriptRef.current = '';
+    setMicPhrase('');
+    setMicPhrasePassed(false);
+    speechRecognition.startListening((transcript) => {
+      micTranscriptRef.current = `${micTranscriptRef.current} ${transcript}`.trim();
+      const heardPhrase = micTranscriptRef.current;
+      const normalized = heardPhrase.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+      const phrasePassed = normalized.includes('my microphone is working correctly');
+      setMicPhrase(heardPhrase);
+      setMicPhrasePassed(phrasePassed);
+      if (phrasePassed) speechRecognition.stopListening();
+    });
+  }
 
   // Instructions Screen (Screenshot 4)
   if (stage === 'instructions') {
@@ -200,11 +257,6 @@ export default function PreflightWizard({
             >
               Next
             </Button>
-            {onSkipChecks && (
-              <Button variant="outlined" size="large" onClick={onSkipChecks} sx={{ borderColor: 'divider', color: 'text.primary' }}>
-                Skip Device Checks
-              </Button>
-            )}
             {onExit && (
               <Button variant="text" size="large" onClick={onExit} sx={{ color: 'text.secondary' }}>
                 Cancel
@@ -248,51 +300,6 @@ export default function PreflightWizard({
               avatarText="Y"
               minHeight={330}
             />
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 2 }}>
-              <FormControl size="small" fullWidth>
-                <InputLabel>Camera</InputLabel>
-                <Select
-                  label="Camera"
-                  value={media.selectedCameraId || ''}
-                  onChange={(e) => {
-                    media.setSelectedCameraId(e.target.value);
-                    media.startMedia({
-                      videoId: e.target.value,
-                      audioId: media.selectedMicId || undefined,
-                    });
-                  }}
-                >
-                  {media.cameras.length === 0 && <MenuItem value="">Default Camera</MenuItem>}
-                  {media.cameras.map((d, idx) => (
-                    <MenuItem key={d.deviceId || idx} value={d.deviceId}>
-                      {d.label || `Camera ${idx + 1}`}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-
-              <FormControl size="small" fullWidth>
-                <InputLabel>Microphone</InputLabel>
-                <Select
-                  label="Microphone"
-                  value={media.selectedMicId || ''}
-                  onChange={(e) => {
-                    media.setSelectedMicId(e.target.value);
-                    media.startMedia({
-                      videoId: media.selectedCameraId || undefined,
-                      audioId: e.target.value,
-                    });
-                  }}
-                >
-                  {media.microphones.length === 0 && <MenuItem value="">Default Microphone</MenuItem>}
-                  {media.microphones.map((d, idx) => (
-                    <MenuItem key={d.deviceId || idx} value={d.deviceId}>
-                      {d.label || `Microphone ${idx + 1}`}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-            </Stack>
             {media.mediaError && (
               <Alert severity="warning" sx={{ mt: 2 }}>
                 {media.mediaError}
@@ -336,7 +343,12 @@ export default function PreflightWizard({
               >
                 Switch Devices
               </Button>
-              <Button variant="contained" size="large" onClick={onJoin}>
+              <Button
+                variant="contained"
+                size="large"
+                disabled={!devicesReady || !compatibilityReady}
+                onClick={onJoin}
+              >
                 Join Interview
               </Button>
             </Stack>
@@ -446,6 +458,7 @@ export default function PreflightWizard({
               </Button>
               <Button
                 variant="contained"
+                disabled={!compatibilityReady}
                 onClick={() => {
                   setDeviceStep(0);
                   setStage('devices');
@@ -453,6 +466,11 @@ export default function PreflightWizard({
               >
                 Continue to Device Check
               </Button>
+              {!compatibilityReady && (
+                <Typography variant="caption" color="error">
+                  Resolve the compatibility checks before continuing.
+                </Typography>
+              )}
             </Stack>
           </Paper>
         )}
@@ -489,9 +507,10 @@ export default function PreflightWizard({
                       value={media.selectedCameraId || ''}
                       onChange={(e) => {
                         media.setSelectedCameraId(e.target.value);
-                        media.startMedia({
-                          videoId: e.target.value,
-                          audioId: media.selectedMicId || undefined,
+                        setCameraConfirmed(false);
+                        setCameraPermissionState('requesting');
+                        media.requestCamera?.(e.target.value).then((stream) => {
+                          setCameraPermissionState(stream ? 'allowed' : 'denied');
                         });
                       }}
                     >
@@ -504,10 +523,17 @@ export default function PreflightWizard({
                     </Select>
                   </FormControl>
                   <Stack direction="row" spacing={1.5} justifyContent="flex-end">
-                    <Button variant="outlined" onClick={() => setStage('lobby')} sx={{ borderColor: 'divider', color: 'text.primary' }}>
-                      Skip to Lobby
-                    </Button>
-                    <Button variant="contained" onClick={() => setDeviceStep(1)}>
+                    <Button
+                      variant="contained"
+                      disabled={
+                        cameraPermissionState !== 'allowed' ||
+                        !media.cameraEnabled
+                      }
+                      onClick={() => {
+                        setCameraConfirmed(true);
+                        setDeviceStep(1);
+                      }}
+                    >
                       Yes, Next
                     </Button>
                   </Stack>
@@ -526,9 +552,12 @@ export default function PreflightWizard({
                       value={media.selectedMicId || ''}
                       onChange={(e) => {
                         media.setSelectedMicId(e.target.value);
-                        media.startMedia({
-                          videoId: media.selectedCameraId || undefined,
-                          audioId: e.target.value,
+                        setMicPhrase('');
+                        setMicPhrasePassed(false);
+                        micTranscriptRef.current = '';
+                        setMicPermissionState('requesting');
+                        media.requestMic?.(e.target.value).then((stream) => {
+                          setMicPermissionState(stream ? 'allowed' : 'denied');
                         });
                       }}
                     >
@@ -560,6 +589,34 @@ export default function PreflightWizard({
                       &ldquo;my microphone is working correctly&rdquo;
                     </Typography>
                   </Paper>
+                  <Button
+                    variant={micPhrasePassed ? 'outlined' : 'contained'}
+                    disabled={
+                      micPermissionState !== 'allowed' ||
+                      !media.micEnabled ||
+                      !speechRecognition?.supported ||
+                      speechRecognition?.listening
+                    }
+                    onClick={handleMicrophoneTest}
+                  >
+                    {speechRecognition?.listening
+                      ? 'Listening for the test phrase...'
+                      : micPhrasePassed
+                        ? 'Microphone Test Passed'
+                        : 'Start Microphone Test'}
+                  </Button>
+                  {micPhrase && (
+                    <Alert severity={micPhrasePassed ? 'success' : 'warning'} variant="outlined">
+                      {micPhrasePassed
+                        ? `Recognized: “${micPhrase}”`
+                        : `Heard: “${micPhrase}”. Please say “my microphone is working correctly”.`}
+                    </Alert>
+                  )}
+                  {!speechRecognition?.supported && (
+                    <Alert severity="error" variant="outlined">
+                      Speech recognition is not supported in this browser, so the spoken test phrase cannot be verified.
+                    </Alert>
+                  )}
 
                   <Box sx={{ display: 'flex', justifyContent: 'center' }}>
                     <Button
@@ -576,10 +633,23 @@ export default function PreflightWizard({
                     <Button variant="text" onClick={() => setDeviceStep(0)} sx={{ color: 'text.secondary' }}>
                       Back
                     </Button>
-                    <Button variant="contained" onClick={() => setDeviceStep(2)}>
+                    <Button
+                      variant="contained"
+                      disabled={
+                        micPermissionState !== 'allowed' ||
+                        !media.micEnabled ||
+                        !micPhrasePassed
+                      }
+                      onClick={() => setDeviceStep(2)}
+                    >
                       Next: Speaker Check
                     </Button>
                   </Stack>
+                  {!micPhrasePassed && speechRecognition?.supported && (
+                    <Alert severity="warning" variant="outlined">
+                      Say the displayed test phrase and wait for it to be recognized before continuing.
+                    </Alert>
+                  )}
                 </Stack>
               )}
 
@@ -611,6 +681,7 @@ export default function PreflightWizard({
                       onClick={() => {
                         media.testSpeakerChime();
                         setSpeakerTested(true);
+                        setSpeakerConfirmed(false);
                       }}
                     >
                       Play Test Sound
@@ -618,13 +689,27 @@ export default function PreflightWizard({
                     <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.5 }}>
                       {speakerTested ? 'Test chime played. Click Continue if you heard it clearly.' : 'Click to play a brief two-tone chime.'}
                     </Typography>
+                    {speakerTested && (
+                      <Stack direction="row" spacing={1.5} justifyContent="center" sx={{ mt: 2 }}>
+                        <Button
+                          variant={speakerConfirmed ? 'contained' : 'outlined'}
+                          onClick={() => setSpeakerConfirmed(true)}
+                        >
+                          {speakerConfirmed ? 'Sound Confirmed' : 'Yes, I Heard the Sound'}
+                        </Button>
+                      </Stack>
+                    )}
                   </Paper>
 
                   <Stack direction="row" spacing={1.5} justifyContent="space-between">
                     <Button variant="text" onClick={() => setDeviceStep(1)} sx={{ color: 'text.secondary' }}>
                       Back
                     </Button>
-                    <Button variant="contained" onClick={() => setStage('summary')}>
+                    <Button
+                      variant="contained"
+                      disabled={!speakerTested || !speakerConfirmed}
+                      onClick={() => setStage('summary')}
+                    >
                       Finish Check
                     </Button>
                   </Stack>
@@ -652,17 +737,17 @@ export default function PreflightWizard({
                 {
                   label: 'Camera',
                   value: media.cameras.find((c) => c.deviceId === media.selectedCameraId)?.label || (media.hasPermission ? 'Default Camera' : 'Text mode (optional)'),
-                  ok: media.hasPermission && media.cameraEnabled,
+                  ok: cameraPermissionState === 'allowed' && cameraConfirmed && media.cameraEnabled,
                 },
                 {
                   label: 'Microphone',
                   value: media.microphones.find((m) => m.deviceId === media.selectedMicId)?.label || (media.hasPermission ? 'Default Microphone' : 'Text mode (optional)'),
-                  ok: media.hasPermission && media.micEnabled,
+                  ok: micPermissionState === 'allowed' && media.micEnabled && micPhrasePassed,
                 },
                 {
                   label: 'Speaker',
                   value: media.speakers.find((s) => s.deviceId === media.selectedSpeakerId)?.label || 'Default System Speaker',
-                  ok: true,
+                  ok: speakerTested && speakerConfirmed,
                 },
               ].map((row) => (
                 <Stack
@@ -698,7 +783,12 @@ export default function PreflightWizard({
               >
                 Switch Devices
               </Button>
-              <Button variant="contained" fullWidth onClick={() => setStage('lobby')}>
+              <Button
+                variant="contained"
+                fullWidth
+                disabled={!devicesReady || !compatibilityReady}
+                onClick={() => setStage('lobby')}
+              >
                 Continue
               </Button>
             </Stack>

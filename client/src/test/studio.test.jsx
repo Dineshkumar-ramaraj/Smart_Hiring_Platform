@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AppThemeProvider } from '../theme/ThemeContext.jsx';
 import ThemeToggleButton from '../components/common/ThemeToggleButton.jsx';
 import PreflightWizard from '../components/studio/PreflightWizard.jsx';
 import StudioCallDock from '../components/studio/StudioCallDock.jsx';
+import { useProctoring } from '../hooks/useProctoring.js';
 
 function makeMockMedia() {
   return {
@@ -24,6 +25,8 @@ function makeMockMedia() {
     mediaError: null,
     hasPermission: true,
     startMedia: vi.fn().mockResolvedValue(null),
+    requestCamera: vi.fn().mockResolvedValue({ getTracks: () => [] }),
+    requestMic: vi.fn().mockResolvedValue({ getTracks: () => [] }),
     stopStream: vi.fn(),
     toggleCamera: vi.fn(),
     toggleMic: vi.fn(),
@@ -32,8 +35,22 @@ function makeMockMedia() {
 }
 
 describe('Studio Pre-flight & Theme Components', () => {
-  it('opens the green-room lobby directly and allows joining', () => {
+  it('walks through instructions, device checks, and joining', async () => {
     const onJoin = vi.fn();
+    let speechTestAttempt = 0;
+    const speechRecognition = {
+      supported: true,
+      listening: false,
+      startListening: vi.fn((onTranscript) => {
+        speechTestAttempt += 1;
+        onTranscript(
+          speechTestAttempt === 1
+            ? 'The microphone is enabled.'
+            : 'My microphone is working correctly.'
+        );
+      }),
+      stopListening: vi.fn(),
+    };
     render(
       <AppThemeProvider>
         <PreflightWizard
@@ -41,15 +58,75 @@ describe('Studio Pre-flight & Theme Components', () => {
           media={makeMockMedia()}
           pingInfo={{ pingMs: 92, quality: 'Strong' }}
           speechSupported
+          speechRecognition={speechRecognition}
           onJoin={onJoin}
         />
       </AppThemeProvider>
     );
 
+    expect(screen.getByText('Interview Instructions')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Device Check/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Do you see yourself?')).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Yes, Next/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Yes, Next/i }));
+    expect(screen.getByText('Microphone Check')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Next: Speaker Check/i })).toBeDisabled();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Start Microphone Test/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Start Microphone Test/i }));
+    expect(screen.getByRole('button', { name: /Next: Speaker Check/i })).toBeDisabled();
+    expect(screen.getByText(/Please say “my microphone is working correctly”/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Start Microphone Test/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Next: Speaker Check/i })).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Next: Speaker Check/i }));
+    expect(screen.getByText('Speaker Check')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Play Test Sound/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Yes, I Heard the Sound/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish Check/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByText(/You're all set for the AI interview/i)).toBeInTheDocument();
-
+    expect(screen.queryByRole('button', { name: /Camera Allowed|Microphone Allowed/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Join Interview' }));
     expect(onJoin).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts hidden-tab switches and reports each violation once', () => {
+    let hidden = false;
+    const previousDescriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    const onViolation = vi.fn();
+
+    function ProctorHarness() {
+      const { tabSwitches } = useProctoring({ active: true, onViolation });
+      return <span>{tabSwitches}</span>;
+    }
+
+    const { unmount } = render(<ProctorHarness />);
+    act(() => {
+      for (let count = 1; count <= 4; count += 1) {
+        hidden = true;
+        document.dispatchEvent(new Event('visibilitychange'));
+        hidden = false;
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+    });
+
+    expect(onViolation.mock.calls.map(([event]) => event.count)).toEqual([1, 2, 3, 4]);
+    expect(screen.getByText('4')).toBeInTheDocument();
+    unmount();
+    if (previousDescriptor) {
+      Object.defineProperty(document, 'hidden', previousDescriptor);
+    } else {
+      delete document.hidden;
+    }
   });
 
   it('StudioCallDock triggers mic, camera, transcript, settings, and end call handlers', () => {

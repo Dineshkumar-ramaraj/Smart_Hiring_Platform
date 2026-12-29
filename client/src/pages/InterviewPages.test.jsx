@@ -30,6 +30,8 @@ describe('Interview Pages (Phase 5)', () => {
 
     expect(screen.getByText('Choose AI Interview Profile')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /Start Interview/i })[0]);
+    expect(screen.getByText(/Welcome back, Dineshkumar!/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Start Interview/i }));
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith(

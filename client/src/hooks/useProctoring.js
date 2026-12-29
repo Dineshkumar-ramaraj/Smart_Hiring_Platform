@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useProctoring({ active = false, onViolation } = {}) {
   const [tabSwitches, setTabSwitches] = useState(0);
+  const tabSwitchesRef = useRef(0);
+  const onViolationRef = useRef(onViolation);
+  onViolationRef.current = onViolation;
   const [isFullscreen, setIsFullscreen] = useState(
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false
   );
@@ -34,28 +37,31 @@ export function useProctoring({ active = false, onViolation } = {}) {
     return () => document.removeEventListener('fullscreenchange', handleFsChange);
   }, []);
 
+  const resetTabSwitches = useCallback(() => {
+    tabSwitchesRef.current = 0;
+    setTabSwitches(0);
+  }, []);
+
   useEffect(() => {
     if (!active) return undefined;
-
     const handleVisibility = () => {
       if (document.hidden) {
-        setTabSwitches((prev) => {
-          const next = prev + 1;
-          onViolation?.({ type: 'TAB_SWITCH', count: next });
-          return next;
-        });
+        const next = tabSwitchesRef.current + 1;
+        tabSwitchesRef.current = next;
+        setTabSwitches(next);
+        onViolationRef.current?.({ type: 'TAB_SWITCH', count: next });
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [active, onViolation]);
+  }, [active]);
 
   return {
     tabSwitches,
     isFullscreen,
     enterFullscreen,
     exitFullscreen,
-    resetTabSwitches: () => setTabSwitches(0),
+    resetTabSwitches,
   };
 }

@@ -39,7 +39,7 @@ import { getFriendlyErrorMessage } from '../utils/errorMessage.js';
 import { AuthContext } from '../context/AuthContext.jsx';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis.js';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition.js';
-import { useMediaDevices } from '../hooks/useMediaDevices.js';
+import { takeRetainedMediaStream, useMediaDevices } from '../hooks/useMediaDevices.js';
 import { useNetworkPing } from '../hooks/useNetworkPing.js';
 import { useProctoring } from '../hooks/useProctoring.js';
 import { useColorMode } from '../theme/ThemeContext.jsx';
@@ -87,6 +87,9 @@ export default function LiveInterviewPage() {
   const streamAbortRef = useRef(null);
   const streamSeqRef = useRef(0);
   const mountedRef = useRef(true);
+  const restorePermissionsRef = useRef(false);
+  const violationTerminationRef = useRef(false);
+  const mediaCleanupTimerRef = useRef(null);
 
   const speechSynthesis = useSpeechSynthesis();
   const speechRecognition = useSpeechRecognition();
@@ -95,7 +98,7 @@ export default function LiveInterviewPage() {
   speechSynthesisRef.current = speechSynthesis;
   speechRecognitionRef.current = speechRecognition;
 
-  const media = useMediaDevices();
+  const media = useMediaDevices({ preserveOnUnmount: true });
   const pingInfo = useNetworkPing(15000, true);
 
   const [interview, setInterview] = useState(null);
@@ -131,29 +134,49 @@ export default function LiveInterviewPage() {
   const proctoring = useProctoring({
     active: Boolean(interview && interview.status !== 'COMPLETED'),
     onViolation: ({ count }) => {
-      toast.error(`Tab switch detected (${count}). Please stay in the interview window.`);
+      if (count >= 4) {
+        if (violationTerminationRef.current) return;
+        violationTerminationRef.current = true;
+        toast.error('Interview terminated after 4 tab switches.');
+        handleFinishInterview();
+        return;
+      }
+      toast.error(`Warning ${count} of 3: stay on the interview page. One more switch will end the interview.`);
     },
   });
 
   // Start camera/mic only if arriving from the lobby with user consent
   useEffect(() => {
+    if (mediaCleanupTimerRef.current) {
+      clearTimeout(mediaCleanupTimerRef.current);
+      mediaCleanupTimerRef.current = null;
+    }
     const lobbyState = location.state;
-    if (lobbyState?.fromLobby) {
-      const requestPermissions = async () => {
-        if (lobbyState.cameraEnabled !== false) {
-          await media.requestCamera?.(lobbyState.preferredCameraId || undefined);
+    if (lobbyState?.fromLobby && !restorePermissionsRef.current) {
+      restorePermissionsRef.current = true;
+      const restorePermissions = async () => {
+        const retainedStream = takeRetainedMediaStream();
+        if (retainedStream) {
+          media.adoptStream(retainedStream);
+          return;
         }
-        if (lobbyState.micEnabled !== false) {
-          await media.requestMic?.(lobbyState.preferredMicId || undefined);
-        }
+        await media.startMedia({
+          videoId: lobbyState.preferredCameraId || undefined,
+          audioId: lobbyState.preferredMicId || undefined,
+          wantVideo: lobbyState.cameraEnabled !== false,
+          wantAudio: lobbyState.micEnabled !== false,
+        });
       };
-      requestPermissions();
+      restorePermissions();
       if (lobbyState.isCoding) {
         setCenterTab('code');
       }
     }
     return () => {
-      media.stopStream();
+      mediaCleanupTimerRef.current = setTimeout(() => {
+        media.stopStream();
+        mediaCleanupTimerRef.current = null;
+      }, 0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
