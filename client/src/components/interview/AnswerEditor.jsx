@@ -20,8 +20,16 @@ export default function AnswerEditor({
   }
 
   return (
-    <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+    <Box
+      component="form"
+      onSubmit={handleSubmit}
+      sx={{ display: 'flex', flexDirection: 'column', flex: 1, width: '100%', minWidth: 0 }}
+    >
+      <Stack
+        direction="row"
+        alignItems="center"
+        sx={{ mb: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 1 }}
+      >
         <Typography component="label" htmlFor="interview-answer" variant="subtitle2" fontWeight={600}>
           Your Answer
         </Typography>
@@ -40,7 +48,7 @@ export default function AnswerEditor({
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled || submitting}
         placeholder="Explain your approach clearly, including architecture, trade-offs, and concrete examples..."
-        sx={{ flex: 1 }}
+        sx={{ flex: 1, minWidth: 0 }}
       />
 
       <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>

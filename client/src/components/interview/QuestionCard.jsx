@@ -15,9 +15,9 @@ export default function QuestionCard({
   streaming = false,
 }) {
   return (
-    <Box>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+    <Box sx={{ minWidth: 0 }}>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1} sx={{ minWidth: 0 }}>
+        <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}>
           <Box
             sx={{
               display: 'flex',
@@ -37,21 +37,21 @@ export default function QuestionCard({
           </Typography>
         </Stack>
 
-        <Stack direction="row" spacing={0.75} flexWrap="wrap">
+        <Stack direction="row" spacing={0.75} flexWrap="wrap" sx={{ minWidth: 0 }}>
           {category && <Chip size="small" variant="outlined" label={category} />}
           {difficulty && <Chip size="small" color="primary" variant="outlined" label={difficulty} />}
           {isFollowUp && <Chip size="small" color="secondary" variant="outlined" label="Follow-Up" />}
         </Stack>
       </Stack>
 
-      <Box sx={{ mt: 2 }}>
+      <Box sx={{ mt: 2, minWidth: 0 }}>
         {streaming && !questionText ? (
           <Stack direction="row" spacing={1.25} alignItems="center" color="text.secondary">
             <CircularProgress size={16} />
             <Typography variant="body2">Generating personalized question...</Typography>
           </Stack>
         ) : (
-          <Typography variant="body1" fontWeight={500} sx={{ lineHeight: 1.7 }}>
+          <Typography variant="body1" fontWeight={500} sx={{ lineHeight: 1.7, overflowWrap: 'anywhere' }}>
             {questionText}
             {streaming && (
               <Box

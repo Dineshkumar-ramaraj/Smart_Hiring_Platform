@@ -87,15 +87,25 @@ export default function InterviewsListPage() {
           {interviews.map((item, idx) => (
             <Box key={item.id}>
               {idx > 0 && <Divider />}
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                alignItems={{ sm: 'center' }}
-                justifyContent="space-between"
-                spacing={2}
-                sx={{ px: 3, py: 2.25 }}
+              <Box
+                sx={{
+                  px: 3,
+                  py: 2.25,
+                  display: 'grid',
+                  gridTemplateColumns: { xs: '1fr', sm: 'minmax(0, 1fr) 280px' },
+                  alignItems: 'center',
+                  gap: 2,
+                }}
               >
-                <Box>
-                  <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap">
+                <Box sx={{ minWidth: 0 }}>
+                  <Box
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(0, 1fr) 112px',
+                      alignItems: 'center',
+                      gap: 1.25,
+                    }}
+                  >
                     <Typography variant="subtitle1" fontWeight={600}>
                       {item.title}
                     </Typography>
@@ -104,20 +114,35 @@ export default function InterviewsListPage() {
                       variant="outlined"
                       color={STATUS_COLOR[item.status] || 'default'}
                       label={item.status}
+                      sx={{ width: 112, justifyContent: 'center' }}
                     />
-                  </Stack>
+                  </Box>
                   <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
                     {item.jobRole} · {item.interviewType} · {item.difficulty} ·{' '}
                     {item.currentQuestionOrder}/{item.totalQuestions} questions
                   </Typography>
                 </Box>
 
-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                  {item.overallScore !== null && item.overallScore !== undefined && (
-                    <Chip size="small" color="primary" label={`${item.overallScore}%`} sx={{ mr: 0.5 }} />
-                  )}
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  justifyContent={{ xs: 'flex-start', sm: 'flex-end' }}
+                  sx={{ minWidth: 0 }}
+                >
+                  <Box sx={{ width: 40, flex: '0 0 40px', display: 'flex', justifyContent: 'center' }}>
+                    {item.overallScore !== null && item.overallScore !== undefined && (
+                      <Chip size="small" color="primary" label={`${item.overallScore}%`} />
+                    )}
+                  </Box>
                   {item.status === 'COMPLETED' ? (
-                    <Button component={Link} to={`/interviews/${item.id}/report`} variant="contained" size="small">
+                    <Button
+                      component={Link}
+                      to={`/interviews/${item.id}/report`}
+                      variant="contained"
+                      size="small"
+                      sx={{ width: 84, minWidth: 84 }}
+                    >
                       Report
                     </Button>
                   ) : (
@@ -127,7 +152,7 @@ export default function InterviewsListPage() {
                       variant="outlined"
                       size="small"
                       startIcon={<MonitorCheck size={14} />}
-                      sx={{ borderColor: 'divider', color: 'text.primary' }}
+                      sx={{ width: 84, minWidth: 84, borderColor: 'divider', color: 'text.primary' }}
                     >
                       Lobby
                     </Button>
@@ -138,12 +163,16 @@ export default function InterviewsListPage() {
                     variant={item.status === 'COMPLETED' ? 'outlined' : 'contained'}
                     size="small"
                     startIcon={<Play size={14} />}
-                    sx={item.status === 'COMPLETED' ? { borderColor: 'divider', color: 'text.primary' } : undefined}
+                    sx={{
+                      width: 96,
+                      minWidth: 96,
+                      ...(item.status === 'COMPLETED' ? { borderColor: 'divider', color: 'text.primary' } : {}),
+                    }}
                   >
                     {item.status === 'COMPLETED' ? 'Review' : 'Continue'}
                   </Button>
                 </Stack>
-              </Stack>
+              </Box>
             </Box>
           ))}
         </Paper>

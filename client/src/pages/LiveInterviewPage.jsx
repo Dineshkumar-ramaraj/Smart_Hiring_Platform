@@ -49,9 +49,9 @@ import Button from '../components/common/Button.jsx';
 import QuestionCard from '../components/interview/QuestionCard.jsx';
 import VoiceControls from '../components/interview/VoiceControls.jsx';
 import AnswerEditor from '../components/interview/AnswerEditor.jsx';
-import EvaluationPanel from '../components/interview/EvaluationPanel.jsx';
 import VideoTile from '../components/studio/VideoTile.jsx';
 import StudioCallDock from '../components/studio/StudioCallDock.jsx';
+import SystemDesignWhiteboard from '../components/studio/SystemDesignWhiteboard.jsx';
 
 const CODE_TEMPLATES = {
   javascript: `function solve(input) {\n  // Your solution logic will go here\n\n  return "";\n}\n`,
@@ -114,8 +114,6 @@ export default function LiveInterviewPage() {
   const [submittingAnswer, setSubmittingAnswer] = useState(false);
   const [evalError, setEvalError] = useState(null);
   const [lastSubmittedAnswer, setLastSubmittedAnswer] = useState('');
-  const [latestEvaluation, setLatestEvaluation] = useState(null);
-  const [finishing, setFinishing] = useState(false);
   const [reportPending, setReportPending] = useState(false);
   const [retryingReport, setRetryingReport] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -193,7 +191,6 @@ export default function LiveInterviewPage() {
     setStreaming(true);
     setStreamError(null);
     setStreamedText('');
-    setLatestEvaluation(null);
     setEvalError(null);
     setAnswerText('');
     setUsedVoiceInput(false);
@@ -269,18 +266,26 @@ export default function LiveInterviewPage() {
         setLoading(false);
         await requestNextQuestion(data.id, data.interviewMode);
       } else {
-        const lastQuestion = data.questions[data.questions.length - 1];
-        setActiveQuestion(lastQuestion);
-        setStreamedText(lastQuestion?.question || '');
-        setLatestEvaluation(lastQuestion?.answer?.evaluation || null);
-        setLoading(false);
+        try {
+          const finishRes = await interviewApi.finish(data.id);
+          const finished = finishRes.data?.interview;
+          if (!mountedRef.current) return;
+          setInterview((prev) => ({ ...prev, ...finished }));
+          setReportPending(Boolean(finished?.reportPending) || !finished?.report);
+          if (finished?.report) navigate(`/interviews/${data.id}/report`);
+        } catch (finishError) {
+          if (!mountedRef.current) return;
+          setError(getFriendlyErrorMessage(finishError, 'Unable to finalize interview'));
+        } finally {
+          if (mountedRef.current) setLoading(false);
+        }
       }
     } catch (err) {
       if (!mountedRef.current) return;
       setError(getFriendlyErrorMessage(err, 'Unable to load interview session'));
       setLoading(false);
     }
-  }, [id, requestNextQuestion]);
+  }, [id, navigate, requestNextQuestion]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -416,8 +421,13 @@ export default function LiveInterviewPage() {
       });
 
       if (evaluation) {
-        setLatestEvaluation(evaluation);
-        toast.success('Answer evaluated!');
+        toast.success('Answer saved.');
+        if ((activeQuestion.order || 1) < (interview?.totalQuestions || 5)) {
+          await requestNextQuestion(id, interview?.interviewMode);
+        } else {
+          const finished = await handleFinishInterview();
+          if (finished?.report) navigate(`/interviews/${id}/report`);
+        }
       } else {
         setEvalError(
           'Your answer was saved, but the AI evaluation is unavailable right now. Please retry.'
@@ -443,17 +453,16 @@ export default function LiveInterviewPage() {
     speechRecognition.stopListening();
     media.stopStream();
     proctoring.exitFullscreen();
-    setFinishing(true);
     try {
       const res = await interviewApi.finish(id);
       const finished = res.data?.interview;
       setInterview((prev) => ({ ...prev, ...finished }));
       setReportPending(Boolean(finished?.reportPending) || !finished?.report);
       toast.success('Interview completed!');
+      return finished;
     } catch (err) {
       toast.error(getFriendlyErrorMessage(err, 'Failed to finalize interview'));
-    } finally {
-      setFinishing(false);
+      return null;
     }
   }
 
@@ -517,6 +526,9 @@ export default function LiveInterviewPage() {
 
   const aiPersona = pickAiPersona(interview);
   const userInitial = (user?.name || 'Y').charAt(0).toUpperCase();
+  const isSystemDesign = /system\s*design/i.test(
+    `${interview?.interviewType || ''} ${interview?.jobRole || ''} ${interview?.title || ''}`
+  );
   const durationMinutes = Number(interview?.duration || 30);
   const formattedTimer = `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')} | ${durationMinutes}:00`;
 
@@ -547,8 +559,6 @@ export default function LiveInterviewPage() {
   const answeredCount = interview?.questions?.filter((q) => q.answer).length || 0;
   const totalQuestions = interview?.totalQuestions || 5;
   const currentNumber = activeQuestion?.order || Math.min(answeredCount + 1, totalQuestions);
-  const hasMoreQuestions = currentNumber < totalQuestions;
-
   const headerRight =
     interview?.status !== 'COMPLETED' ? (
       <Stack direction="row" spacing={1} alignItems="center">
@@ -677,22 +687,27 @@ export default function LiveInterviewPage() {
         sx={{
           flex: 1,
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '340px 1fr 290px' },
+          minWidth: 0,
+          gridTemplateColumns: isSystemDesign
+            ? { xs: '1fr', lg: 'minmax(0, 1fr) 340px' }
+            : { xs: '1fr', lg: '340px 1fr 290px' },
           gap: 1.5,
           p: 1.5,
           minHeight: { lg: 'calc(100vh - 130px)' },
         }}
       >
         {/* LEFT PANE: Problem / Question Prompt */}
-        <Paper
+        {!isSystemDesign && <Paper
           variant="outlined"
           sx={{
             p: 2.5,
             borderRadius: 3,
+            minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
             gap: 2,
             overflowY: 'auto',
+            overflowX: 'hidden',
             maxHeight: { lg: 'calc(100vh - 154px)' },
           }}
         >
@@ -711,9 +726,19 @@ export default function LiveInterviewPage() {
               <Typography variant="caption" fontWeight={700} color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
                 Key Focus Areas
               </Typography>
-              <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1 }}>
+              <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1, minWidth: 0, width: '100%' }}>
                 {activeQuestion.expectedConcepts.map((c) => (
-                  <Chip key={c} size="small" variant="outlined" label={c} />
+                  <Chip
+                    key={c}
+                    size="small"
+                    variant="outlined"
+                    label={c}
+                    sx={{
+                      maxWidth: '100%',
+                      flex: '0 0 auto',
+                      '& .MuiChip-label': { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+                    }}
+                  />
                 ))}
               </Stack>
             </Box>
@@ -736,13 +761,14 @@ export default function LiveInterviewPage() {
               {streamError}
             </Alert>
           )}
-        </Paper>
+        </Paper>}
 
         {/* CENTER PANE: Answer Studio / Shared Code Editor / Evaluation */}
         <Paper
           variant="outlined"
           sx={{
             borderRadius: 3,
+            minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
@@ -750,7 +776,32 @@ export default function LiveInterviewPage() {
             maxHeight: { lg: 'calc(100vh - 154px)' },
           }}
         >
-          {!latestEvaluation ? (
+          {isSystemDesign ? (
+            <>
+              <SystemDesignWhiteboard
+                questionText={streamedText}
+                streaming={streaming}
+                streamError={streamError}
+                onRetry={() => requestNextQuestion(id, interview?.interviewMode)}
+              />
+              {evalError && (
+                <Alert severity="warning" sx={{ m: 1.5 }}>
+                  {evalError}
+                </Alert>
+              )}
+              {interview?.interviewMode === 'TEXT' && (
+                <Box sx={{ p: 1.5, maxHeight: 300, overflowY: 'auto', borderTop: 1, borderColor: 'divider' }}>
+                  <AnswerEditor
+                    value={answerText}
+                    onChange={setAnswerText}
+                    onSubmit={handleAnswerSubmit}
+                    submitting={submittingAnswer}
+                    disabled={streaming || !activeQuestion}
+                  />
+                </Box>
+              )}
+            </>
+          ) : (
             <>
               <Stack
                 direction="row"
@@ -879,17 +930,6 @@ export default function LiveInterviewPage() {
                 )}
               </Box>
             </>
-          ) : (
-            <Box sx={{ p: 2.5, overflowY: 'auto', flex: 1 }}>
-              <EvaluationPanel
-                evaluation={latestEvaluation}
-                hasMoreQuestions={hasMoreQuestions}
-                onNextQuestion={() => requestNextQuestion(id, interview?.interviewMode)}
-                onFinishInterview={handleFinishInterview}
-                finishing={finishing}
-                speechSynthesis={speechSynthesis}
-              />
-            </Box>
           )}
         </Paper>
 
